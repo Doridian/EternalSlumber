@@ -357,8 +357,8 @@ the original address in a comment to the *owner's* header, never its own copy.
 - **Done.** As built: `game/sim.h` (`sim_update`, the phase machine and its
   timers, `sim_soul_rate` 0x448150, `scenario_event_step`; runtime `g_sim`,
   UI side effects through `g_sim_hooks`, a hookable clock), `game/economy.h`
-  (`economy_realm_year` 0x43ed55 with the `RW_*` names of realm
-  `unk_7ff0[]`, `economy_score` 0x43eb7c, `economy_random_bad_things`),
+  (`economy_realm_year` 0x43ed55, the realm's `PlaneStats.labor`;
+  `economy_score` 0x43eb7c, `economy_random_bad_things`),
   `game/realm.h` (everything else in the ranges), `game/tables.h` (the
   constant tables of `game_init_defaults` / `game_reset_world`). The Bad
   Thing timers stayed in `sim_update` and call WP4 (`game/badthings.h`);

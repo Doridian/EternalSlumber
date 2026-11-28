@@ -28,7 +28,7 @@ static uint32_t s_centres;         /* 0x4f3184: active training centres */
 static uint32_t s_set8_workers;    /* 0x4f3140 */
 static uint16_t s_variety;         /* 0x4f3104 */
 static uint32_t s_jobs_set[9];     /* 0x4f3124 zones, 0x4f3160, 0x4f3128, 0x4f3150, 0x4f3164, 0x4f310c,
-                                      0x4f312c, 0x4f3118, 0x4f31b4: in RW_JOBS_* order */
+                                      0x4f312c, 0x4f3118, 0x4f31b4: in JOBS_* order */
 static uint8_t s_mask_misc;        /* 0x4f3154 */
 static uint8_t s_mask_set8;        /* 0x4f3148 */
 static uint8_t s_mask_set7;        /* 0x4f315c */
@@ -82,24 +82,24 @@ static void start_pass(PlaneStats *r)
         s_jobs_set[i] = 0;
     s_mask_misc = s_mask_set8 = s_mask_set7 = s_mask_set19 = s_mask_set30 = s_mask_set13 = s_mask_set9 = 0;
     for (int i = 0; i < 8; i++) {
-        r->unk_7fac[i] = 0;
-        r->unk_7fcc[i] = 0;
+        r->zones.capacity[i] = 0;
+        r->zones.idle_capacity[i] = 0;
         s_mask_zones[i] = 0;
     }
     for (int i = 0; i < 5; i++) {
-        r->unk_8077[i] = 0;
-        r->unk_804f[i] = 0;
-        r->unk_8063[i] = 0;
+        r->facilities.used[i] = 0;
+        r->facilities.capacity[i] = 0;
+        r->facilities.idle_capacity[i] = 0;
     }
     r->n_zones = 0;
-    r->unk_80e7 = 0;
-    r->unk_80eb = 0;
+    r->station_unlinked = 0;
+    r->years_per_soul_sum = 0;
 }
 
 static void add_jobs(int which, uint32_t n)
 {
     s_jobs += n;
-    s_jobs_set[which - RW_JOBS_ZONES] += n;
+    s_jobs_set[which] += n;
 }
 
 /* set 19: a bank's loan (SimCellBank) */
@@ -114,11 +114,11 @@ static void bank_year(int x, int y)
     if (g_world.plane == GS_PLANE_HEAVEN) {
         if (left < 2) {
             s->loan = 0;
-            if (r->unk_80ef > 100)
-                r->unk_80ef = 0;
-            if (r->unk_80ef != 0) {
-                r->unk_80ef--;
-                if (r->unk_80ef == 0)
+            if (r->loans > 100)
+                r->loans = 0;
+            if (r->loans != 0) {
+                r->loans--;
+                if (r->loans == 0)
                     message(NULL, "You've paid off your final debt to Heaven's Banks!", "&Spiffy!");
                 else
                     message(NULL, "You've paid off your debt to one of Heaven's Banks!", "&Groovy!");
@@ -136,7 +136,7 @@ static void bank_year(int x, int y)
     if (left < 0) {
         if (amt < g_state.unk_630420) {
             message(NULL, "You've paid off your debt to one of Hell's Banks!", "&Finally!");
-            r->unk_80ef--;
+            r->loans--;
             g_state.unk_630420 -= amt;
             s->loan = 0;
             views_changed();
@@ -173,7 +173,7 @@ static void zone_year(int x, int y, uint32_t c, unsigned n, uint8_t *last_level)
         uint32_t pop = realm_building_pop(x, y);
         if ((cell_get(x, y) & 2) == 0) {
             if (!zone_entry_is_empty(e)) {
-                add_jobs(RW_JOBS_ZONES, ti->unk_08);
+                add_jobs(JOBS_ZONES, ti->unk_08);
                 uint32_t pct = ti->cost ? pop * 100 / ti->cost + 1 : 1;
                 if (!sim_test_flag_e7(x, y)) {
                     if (!cell_test_shade(x, y) && (uint32_t)rand_range(0x32, 100) <= pct && rand_range(0, 4) == 0)
@@ -189,7 +189,7 @@ static void zone_year(int x, int y, uint32_t c, unsigned n, uint8_t *last_level)
             if (!cell_test_shade(x, y))
                 realm_building_ruin(x, y, n);
         } else {
-            add_jobs(RW_JOBS_ZONES, ti->unk_08);
+            add_jobs(JOBS_ZONES, ti->unk_08);
         }
     } else if ((c & 4) && rand_range(0, 10) == 0) {
         if (!sim_test_flag_e7(x, y)) {
@@ -207,7 +207,7 @@ static void zone_year(int x, int y, uint32_t c, unsigned n, uint8_t *last_level)
             if (v > 0xfd)
                 v = 0xfe;
             s->zone.exit_rate = (uint8_t)(v + 1);
-            r->unk_80eb += realm_building_years_per_soul(x, y);
+            r->years_per_soul_sum += realm_building_years_per_soul(x, y);
         }
         unsigned kind = e / 13;
         /* the original computes e - 13 * (a stale byte), not e % 13 */
@@ -216,14 +216,14 @@ static void zone_year(int x, int y, uint32_t c, unsigned n, uint8_t *last_level)
             s_mask_zones[kind] |= bit(*last_level);
             s_variety = (uint16_t)(n * n + s_variety);
         }
-        r->unk_7fac[kind] += ti->cost;
+        r->zones.capacity[kind] += ti->cost;
         if (cell_test_shade(x, y))
-            r->unk_7fcc[kind] += ti->cost;
+            r->zones.idle_capacity[kind] += ti->cost;
         r->n_zones++;
         return;
     }
     if (e != 0x5b) {
-        r->unk_80eb += realm_building_years_per_soul(x, y);
+        r->years_per_soul_sum += realm_building_years_per_soul(x, y);
         s->zone.exit_rate = (uint8_t)((hs >> 1) + 1);
     }
     r->n_zones++;
@@ -243,11 +243,11 @@ static void zone_year(int x, int y, uint32_t c, unsigned n, uint8_t *last_level)
                 continue;
             mask |= (uint8_t)bit(k);
             if (k >= 8)
-                continue; /* the original writes past unk_7fac / unk_7fcc */
+                continue; /* the original writes past zones.capacity / idle_capacity */
             uint32_t p = sim_pop((int)lx, ly);
-            r->unk_7fac[k] += (uint32_t)spare + p;
+            r->zones.capacity[k] += (uint32_t)spare + p;
             if (cell_test_shade(x, y))
-                r->unk_7fcc[k] += (uint32_t)spare + p;
+                r->zones.idle_capacity[k] += (uint32_t)spare + p;
         }
 }
 
@@ -281,39 +281,39 @@ static void cell_year(int x, int y, uint8_t *last_level)
         if (!shade)
             s_centres++;
         else
-            r->unk_8063[2] += cap;
+            r->facilities.idle_capacity[FAC_SET7] += cap;
         break;
     }
     case 8: {
         variety8(&s_mask_set8, b, n);
         const BuildingSpec *sp = &t->set8[e % 6];
-        add_jobs(RW_JOBS_SET8, sp->jobs);
+        add_jobs(JOBS_SET8, sp->jobs);
         if (!idle) {
             uint32_t w = s->training.trainees;
             s_set8_workers += w;
             s->training.trained_total += w;
             s->training.trained_last = w;
-            r->unk_8077[4] += w;
+            r->facilities.used[FAC_SET8] += w;
             s_satisfaction += (0x96 - (s->training.accept & 0x7f)) * w;
         }
         uint32_t cap = halve_if(c, sp->capacity);
-        r->unk_804f[4] += cap;
+        r->facilities.capacity[FAC_SET8] += cap;
         if (idle)
-            r->unk_8063[4] += cap;
+            r->facilities.idle_capacity[FAC_SET8] += cap;
         s->training.trainees = 0;
         break;
     }
     case 9: {
         variety8(&s_mask_set9, b, n);
         const BuildingSpec *sp = &t->set9[e % 6];
-        add_jobs(RW_JOBS_SET9, sp->jobs);
+        add_jobs(JOBS_SET9, sp->jobs);
         uint32_t cap = halve_if(c, sp->capacity);
-        r->unk_804f[3] += cap;
+        r->facilities.capacity[FAC_SET9] += cap;
         if (idle)
-            r->unk_8063[3] += cap;
+            r->facilities.idle_capacity[FAC_SET9] += cap;
         if (!idle) {
             s->port.souls_last = s->port.souls;
-            r->unk_8077[3] += s->port.souls_last;
+            r->facilities.used[FAC_SET9] += s->port.souls_last;
         }
         break;
     }
@@ -336,13 +336,13 @@ static void cell_year(int x, int y, uint8_t *last_level)
     case 13: {
         variety8(&s_mask_set13, e >> 1, n);
         const BuildingSpec *sp = &t->set13[(e >> 1) & 7];
-        add_jobs(RW_JOBS_SET13, sp->jobs);
+        add_jobs(JOBS_SET13, sp->jobs);
         uint32_t cap = halve_if(c, sp->capacity);
-        r->unk_804f[0] += cap;
+        r->facilities.capacity[FAC_SET13] += cap;
         if (idle)
-            r->unk_8063[0] += cap;
+            r->facilities.idle_capacity[FAC_SET13] += cap;
         if (!idle)
-            r->unk_8077[0] += s->gate.souls_last;
+            r->facilities.used[FAC_SET13] += s->gate.souls_last;
         break;
     }
     case 14:
@@ -354,7 +354,7 @@ static void cell_year(int x, int y, uint8_t *last_level)
             s_mask_misc |= 0x80;
             s_variety++;
         }
-        add_jobs(RW_JOBS_SET16, 0x78);
+        add_jobs(JOBS_SET16, 0x78);
         break;
     case 17: {
         unsigned k = ((e - 4) >> 1) & 0xff;
@@ -362,24 +362,24 @@ static void cell_year(int x, int y, uint8_t *last_level)
             s_mask_misc |= (uint8_t)bit(k);
             s_variety = (uint16_t)(s_variety + 9);
         }
-        add_jobs(RW_JOBS_SET17, k < 6 ? t->set17[k].jobs : 0);
+        add_jobs(JOBS_SET17, k < 6 ? t->set17[k].jobs : 0);
         unsigned i = s->station.spec;
         uint32_t cap = halve_if(c, i < 6 ? t->set17[i].capacity : 0);
-        r->unk_804f[1] += cap;
+        r->facilities.capacity[FAC_SET17] += cap;
         if (idle)
-            r->unk_8063[1] += cap;
+            r->facilities.idle_capacity[FAC_SET17] += cap;
         if (!idle) {
             if (s->station.rail == 0)
-                r->unk_80e7 = 1;
+                r->station_unlinked = 1;
             else
-                r->unk_8077[1] += s->station.souls_last;
+                r->facilities.used[FAC_SET17] += s->station.souls_last;
         }
         break;
     }
     case 19:
         variety8(&s_mask_set19, b, n);
         /* indexes the port table by the entry, unlike 0x445f2f */
-        add_jobs(RW_JOBS_SET19, t->set13[e & 7].jobs);
+        add_jobs(JOBS_SET19, t->set13[e & 7].jobs);
         bank_year(x, y);
         break;
     case 0x1d:
@@ -387,11 +387,11 @@ static void cell_year(int x, int y, uint8_t *last_level)
             s_mask_misc |= 0x40;
             s_variety++;
         }
-        add_jobs(RW_JOBS_SET29, 0xf0);
+        add_jobs(JOBS_SET29, 0xf0);
         break;
     case 0x1e:
         variety8(&s_mask_set30, b, n);
-        add_jobs(RW_JOBS_SET30, (uint32_t)((int32_t)t->set30[e % 3].jobs / 1000));
+        add_jobs(JOBS_SET30, (uint32_t)((int32_t)t->set30[e % 3].jobs / 1000));
         break;
     default:
         break;
@@ -426,24 +426,24 @@ bool economy_realm_year(void)
         return false;
 
     int ri = g_world.realm_plane & 3;
-    r->unk_8127 = s_penalty;
+    r->fate_lock_cost = s_penalty;
     bignum_sub(&g_state.pennies, s_penalty);
     g_state.unk_5f7ed4 += s_penalty;
-    r->unk_811f = s_variety;
+    r->variety = s_variety;
     s_col = 0;
     realm_specials_dedupe();
 
-    uint32_t *w = r->unk_7ff0;
-    r->unk_804f[2] = s_training;
-    s_training -= r->unk_8063[2];
-    w[RW_TRAINED] = s_training <= s_jobs ? s_training : s_jobs;
-    r->unk_8077[2] = w[RW_TRAINED];
-    w[RW_IMPORTED] = s_jobs - w[RW_TRAINED];
-    if (w[RW_WORKFORCE] + w[RW_SURPLUS] + s_set8_workers < s_jobs) {
-        w[RW_WORKFORCE] += w[RW_SURPLUS] + s_set8_workers;
-        w[RW_SHORTFALL] = s_jobs - w[RW_WORKFORCE];
-        w[RW_SURPLUS] = 0;
-        uint32_t pct = mul_div_clamp(w[RW_WORKFORCE], s_jobs, 100);
+    RealmLabor *w = &r->labor;
+    r->facilities.capacity[FAC_SET7] = s_training;
+    s_training -= r->facilities.idle_capacity[FAC_SET7];
+    w->trained = s_training <= s_jobs ? s_training : s_jobs;
+    r->facilities.used[FAC_SET7] = w->trained;
+    r->imported = s_jobs - w->trained;
+    if (w->workforce + w->surplus + s_set8_workers < s_jobs) {
+        w->workforce += w->surplus + s_set8_workers;
+        w->shortfall = s_jobs - w->workforce;
+        w->surplus = 0;
+        uint32_t pct = mul_div_clamp(w->workforce, s_jobs, 100);
         if (pct < 0x5a || s_warned[ri] != 0) {
             if (pct < 0x51)
                 s_warned[ri] = 0;
@@ -464,42 +464,42 @@ bool economy_realm_year(void)
                 s_warn_on[ri] = 0;
         }
     } else {
-        if (s_jobs < w[RW_WORKFORCE] + s_set8_workers)
-            w[RW_SURPLUS] += (w[RW_WORKFORCE] + s_set8_workers) - s_jobs;
+        if (s_jobs < w->workforce + s_set8_workers)
+            w->surplus += (w->workforce + s_set8_workers) - s_jobs;
         else
-            w[RW_SURPLUS] -= s_jobs - (w[RW_WORKFORCE] + s_set8_workers);
-        w[RW_WORKFORCE] = s_jobs;
-        w[RW_SHORTFALL] = 0;
+            w->surplus -= s_jobs - (w->workforce + s_set8_workers);
+        w->workforce = s_jobs;
+        w->shortfall = 0;
     }
 
-    w[RW_WAGES] = 0;
+    w->wages = 0;
     uint32_t trainees = s_training;
-    if (w[RW_WORKFORCE] + w[RW_SURPLUS] != 0) {
-        uint32_t all = w[RW_WORKFORCE] + w[RW_SURPLUS];
+    if (w->workforce + w->surplus != 0) {
+        uint32_t all = w->workforce + w->surplus;
         uint32_t tr = s_training <= all ? s_training : all;
         uint32_t other = all - tr;
         trainees = s_training - tr;
         if (tr != 0)
-            w[RW_WAGES] += mul_div_clamp(w[RW_RATE_D] + w[RW_RATE_A], 0xff, tr);
+            w->wages += mul_div_clamp(r->rate_d + r->rate_a, 0xff, tr);
         if (other != 0)
-            w[RW_WAGES] += mul_div_clamp(w[RW_RATE_A] + w[RW_RATE_C], 0xff, other);
+            w->wages += mul_div_clamp(r->rate_a + r->rate_c, 0xff, other);
     }
-    if (w[RW_SHORTFALL] != 0) {
-        uint32_t tr = trainees <= w[RW_SHORTFALL] ? trainees : w[RW_SHORTFALL];
-        uint32_t other = w[RW_SHORTFALL] - tr;
+    if (w->shortfall != 0) {
+        uint32_t tr = trainees <= w->shortfall ? trainees : w->shortfall;
+        uint32_t other = w->shortfall - tr;
         if (tr != 0)
-            w[RW_WAGES] += mul_div_clamp(w[RW_RATE_D] + w[RW_RATE_B], 0xff, tr);
+            w->wages += mul_div_clamp(r->rate_d + r->rate_b, 0xff, tr);
         if (other != 0)
-            w[RW_WAGES] += mul_div_clamp(w[RW_RATE_B] + w[RW_RATE_C], 0xff, other);
+            w->wages += mul_div_clamp(r->rate_b + r->rate_c, 0xff, other);
     }
-    r->unk_80f0 = w[RW_SHORTFALL] * 100 + r->unk_80f4 + s_satisfaction;
+    r->unk_80f0 = w->shortfall * 100 + r->unk_80f4 + s_satisfaction;
     r->unk_80f4 += s_satisfaction;
-    if (w[RW_SURPLUS] + s_jobs == 0)
-        r->unk_80f8 = 100;
+    if (w->surplus + s_jobs == 0)
+        r->avg_quotient = 100;
     else
-        r->unk_80f8 = (uint8_t)(r->unk_80f0 / (w[RW_SURPLUS] + s_jobs));
+        r->avg_quotient = (uint8_t)(r->unk_80f0 / (w->surplus + s_jobs));
     for (int i = 0; i < 9; i++)
-        w[RW_JOBS_ZONES + i] = s_jobs_set[i];
+        w->jobs[i] = s_jobs_set[i];
 
     if (s_centres != 0)
         for (int x = 0; x < 100; x++)
@@ -511,16 +511,16 @@ bool economy_realm_year(void)
                 uint32_t cap = halve_if(c, e < 8 ? g_tables.set7[e].capacity : 0);
                 SimCell *s = sim_cell(x, y);
                 if (s_centres < 2)
-                    s->topia.workers = w[RW_TRAINED];
+                    s->topia.workers = w->trained;
                 else
-                    s->topia.workers = mul_div_clamp(w[RW_TRAINED], s_training, cap);
+                    s->topia.workers = mul_div_clamp(w->trained, s_training, cap);
             }
     if (!g_build.editor)
-        bignum_sub(&g_state.pennies, w[RW_WAGES]);
-    g_state.unk_5f7ed4 += w[RW_WAGES];
-    w[RW_ROAD_UPKEEP] = s_roads / 0x45;
-    bignum_sub(&g_state.pennies, w[RW_ROAD_UPKEEP]);
-    g_state.unk_5f7ed4 += w[RW_ROAD_UPKEEP];
+        bignum_sub(&g_state.pennies, w->wages);
+    g_state.unk_5f7ed4 += w->wages;
+    w->road_upkeep = s_roads / 0x45;
+    bignum_sub(&g_state.pennies, w->road_upkeep);
+    g_state.unk_5f7ed4 += w->road_upkeep;
     if (!g_sim.milestone_shown)
         realm_milestones();
     return true;
@@ -530,7 +530,7 @@ bool economy_realm_year(void)
 void economy_score(void)
 {
     PlaneStats *he = world_realm(GS_PLANE_HEAVEN), *hl = world_realm(GS_PLANE_HELL);
-    uint32_t v = he->unk_811f + hl->unk_811f;
+    uint32_t v = he->variety + hl->variety;
     if (v > 0x6f3)
         v = 0x6f4;
     uint32_t acc = mul_div_clamp(v, 0x6f4, 0x1000000);

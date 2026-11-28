@@ -11,7 +11,7 @@
  *   subtitles      (0x6f..0x129, 0x95..0xd2), right of the buttons
  *
  * The issues: advisor_update has each realm collect its five most urgent
- * issue codes (lower = more urgent) into PlaneStats.unk_808b, then merges
+ * issue codes (lower = more urgent) into PlaneStats.advice, then merges
  * the two lists into the five buttons, each with a Heaven code, a Hell
  * code or both (the same issue in both realms). The label is the issue's
  * name, prefixed with glyph 0x13 for Hell and suffixed with 0x14 for
@@ -27,7 +27,6 @@
 #include <string.h>
 
 #include "game/build.h"
-#include "game/economy.h"
 #include "game/planet.h"
 #include "game/shell.h"
 #include "game/sound.h"
@@ -261,8 +260,8 @@ static void draw_labels(void)
  * five buttons: the smaller code goes alone, equal codes share one. */
 static void merge_issues(void)
 {
-    const uint32_t *hl = world_realm(GS_PLANE_HELL)->unk_808b;
-    const uint32_t *he = world_realm(GS_PLANE_HEAVEN)->unk_808b;
+    const uint32_t *hl = world_realm(GS_PLANE_HELL)->advice;
+    const uint32_t *he = world_realm(GS_PLANE_HEAVEN)->advice;
     int ihl = 0, ihe = 0, out_hl = 0, out_he = 0;
     do {
         if (hl[ihl] < he[ihe]) {
@@ -290,7 +289,7 @@ static void merge_issues(void)
  * them. */
 static void add_issue(PlaneStats *r, uint32_t code)
 {
-    uint32_t *l = r->unk_808b;
+    uint32_t *l = r->advice;
     if (code > l[4])
         return;
     for (int i = 4;; i--) {
@@ -311,8 +310,8 @@ static void add_issue(PlaneStats *r, uint32_t code)
 /* Training centre shortfall / surplus (codes 75, 85, 90). */
 static void check_training(PlaneStats *r)
 {
-    uint32_t employed = r->unk_7ff0[RW_WORKFORCE], unfilled = r->unk_7ff0[RW_SHORTFALL];
-    uint32_t tc = r->unk_804f[4];
+    uint32_t employed = r->labor.workforce, unfilled = r->labor.shortfall;
+    uint32_t tc = r->facilities.capacity[FAC_SET8];
     if (employed == 0) {
         if (unfilled > 10000)
             add_issue(r, 75);
@@ -325,7 +324,7 @@ static void check_training(PlaneStats *r)
             if (tc == 0) {
                 if (pct < 50)
                     add_issue(r, 75);
-            } else if (pct < 10 && tc - r->unk_8077[4] < tc / 20) {
+            } else if (pct < 10 && tc - r->facilities.used[FAC_SET8] < tc / 20) {
                 add_issue(r, 85);
             }
         } else if (tc != 0) {
@@ -340,7 +339,7 @@ static void evaluate_realm(int plane, uint32_t *total)
 {
     PlaneStats *r = realm_cur();
     for (int i = 0; i < ADV_ISSUES; i++)
-        r->unk_808b[i] = ADV_NONE;
+        r->advice[i] = ADV_NONE;
 
     int8_t debt = (int8_t)g_state.unk_593247; /* years in the red */
     if (debt != 0) {
@@ -351,7 +350,7 @@ static void evaluate_realm(int plane, uint32_t *total)
         else if (debt < 50)
             add_issue(r, 5);
     }
-    if (r->unk_804b == 0 && bignum_less(g_state.pennies, 1000000))
+    if (r->n_banks == 0 && bignum_less(g_state.pennies, 1000000))
         add_issue(r, 130);
     if (!bignum_ge_int(g_state.pennies, 1))
         add_issue(r, 135);
@@ -363,32 +362,35 @@ static void evaluate_realm(int plane, uint32_t *total)
         add_issue(r, 20);
         return;
     }
-    if (r->unk_804f[0] != 0 && r->unk_8077[0] * 100 / r->unk_804f[0] > 98)
+    if (r->facilities.capacity[FAC_SET13] != 0 &&
+        r->facilities.used[FAC_SET13] * 100 / r->facilities.capacity[FAC_SET13] > 98)
         add_issue(r, 30);
     if (r->n_zones == 0)
         add_issue(r, 25);
     if (g_state.year > 1) {
         uint32_t lost = 0;
         for (int k = 0; k < 7; k++) {
-            *total += r->unk_7fac[k];
-            if (r->unk_809f[k] == 0)
+            *total += r->zones.capacity[k];
+            if (r->lost_by_cat[k] == 0)
                 continue;
-            lost += r->unk_809f[k];
-            if (r->unk_811b == 0 && r->unk_7fac[k] != 0 &&
-                mul_div_clamp(r->unk_7f74[k] + r->unk_7f3c[k] + r->unk_809f[k], r->unk_7fac[k], 100) < 99)
+            lost += r->lost_by_cat[k];
+            if (r->lost_at_ports == 0 && r->zones.capacity[k] != 0 &&
+                mul_div_clamp(r->zones.perm[k] + r->zones.temp[k] + r->lost_by_cat[k], r->zones.capacity[k], 100) < 99)
                 add_issue(r, 80);
         }
-        if (r->unk_809f[15] != 0) {
-            lost += r->unk_809f[15];
-            if (r->unk_811b == 0 && r->unk_804f[0] != 0 && mul_div_clamp(r->unk_8077[0], r->unk_804f[0], 100) < 99)
+        if (r->lost_by_cat[15] != 0) {
+            lost += r->lost_by_cat[15];
+            if (r->lost_at_ports == 0 && r->facilities.capacity[FAC_SET13] != 0 &&
+                mul_div_clamp(r->facilities.used[FAC_SET13], r->facilities.capacity[FAC_SET13], 100) < 99)
                 add_issue(r, 80);
         }
-        if (r->unk_809f[14] != 0) {
-            lost += r->unk_809f[14];
-            if (r->unk_811b == 0 && r->unk_804f[1] != 0 && mul_div_clamp(r->unk_8077[1], r->unk_804f[1], 100) < 99)
+        if (r->lost_by_cat[14] != 0) {
+            lost += r->lost_by_cat[14];
+            if (r->lost_at_ports == 0 && r->facilities.capacity[FAC_SET17] != 0 &&
+                mul_div_clamp(r->facilities.used[FAC_SET17], r->facilities.capacity[FAC_SET17], 100) < 99)
                 add_issue(r, 80);
         }
-        if (r->unk_8123 != 0)
+        if (r->lost_no_road != 0)
             add_issue(r, 80);
         if (lost != 0 && r->population != 0) {
             uint32_t permille = mul_div_clamp(lost, r->population, 1000);
@@ -398,27 +400,27 @@ static void evaluate_realm(int plane, uint32_t *total)
     if (r->population > 10000 && r->population < *total / 10)
         add_issue(r, 55);
     if (r->n_zones != 0) {
-        if (r->unk_80e1 == 0)
-            add_issue(r, r->unk_80e3 == 0 ? 110 : 115);
-        else if ((int)r->n_zones - (int)r->unk_80e1 > 5)
-            add_issue(r, r->unk_80e3 == 0 ? 120 : 115);
+        if (r->zones_supplied == 0)
+            add_issue(r, r->rock_yield_left == 0 ? 110 : 115);
+        else if ((int)r->n_zones - (int)r->zones_supplied > 5)
+            add_issue(r, r->rock_yield_left == 0 ? 120 : 115);
     }
-    if (r->n_zones != 0 && r->unk_8107 > 10 && r->n_zones / 10 < r->unk_8107)
+    if (r->n_zones != 0 && r->unhappy_vibes > 10 && r->n_zones / 10 < r->unhappy_vibes)
         add_issue(r, plane == GS_PLANE_HELL ? 170 : 171);
-    if (r->n_zones != 0 && r->unk_8105 > 20)
-        add_issue(r, r->n_zones / 5 < r->unk_8105 ? 160 : 165);
-    if (r->n_zones != 0 && r->unk_8109 > 20 && r->n_zones / 20 < r->unk_8109)
+    if (r->n_zones != 0 && r->unhappy_mix > 20)
+        add_issue(r, r->n_zones / 5 < r->unhappy_mix ? 160 : 165);
+    if (r->n_zones != 0 && r->unhappy_neighbours > 20 && r->n_zones / 20 < r->unhappy_neighbours)
         add_issue(r, plane == GS_PLANE_HEAVEN ? 175 : 180);
-    if (r->unk_811b != 0)
+    if (r->lost_at_ports != 0)
         add_issue(r, 95);
-    if (r->unk_7f34 != 0 && mul_div_clamp(r->unk_7f38, r->unk_7f34, 100) > 90)
+    if (r->siphon_capacity != 0 && mul_div_clamp(r->siphoned, r->siphon_capacity, 100) > 90)
         add_issue(r, 105);
-    if (r->unk_809f[14] != 0) {
-        if (r->unk_80e7 != 0)
+    if (r->lost_by_cat[14] != 0) {
+        if (r->station_unlinked != 0)
             add_issue(r, 45);
-        else if (r->unk_804f[1] == 0)
+        else if (r->facilities.capacity[FAC_SET17] == 0)
             add_issue(r, 40);
-        else if (mul_div_clamp(r->unk_8077[1], r->unk_804f[1], 100) > 98)
+        else if (mul_div_clamp(r->facilities.used[FAC_SET17], r->facilities.capacity[FAC_SET17], 100) > 98)
             add_issue(r, 50);
     }
     check_training(r);
@@ -432,16 +434,16 @@ static void evaluate_realm(int plane, uint32_t *total)
             add_issue(r, 215);
         }
     }
-    if (r->unk_804f[2] == 0) {
-        if (r->unk_7ff0[RW_IMPORTED] > 100000)
+    if (r->facilities.capacity[FAC_SET7] == 0) {
+        if (r->imported > 100000)
             add_issue(r, 60);
-        else if (r->unk_7ff0[RW_IMPORTED] > 10000)
+        else if (r->imported > 10000)
             add_issue(r, 65);
-    } else if (r->unk_8063[2] + 10000u < r->unk_7ff0[RW_IMPORTED]) {
+    } else if (r->facilities.idle_capacity[FAC_SET7] + 10000u < r->imported) {
         add_issue(r, 70);
     }
     if (r->n_zones != 0) {
-        uint32_t roads = r->unk_80eb / r->n_zones;
+        uint32_t roads = r->years_per_soul_sum / r->n_zones;
         if (plane == GS_PLANE_HELL) {
             if (roads < 24)
                 add_issue(r, 140);

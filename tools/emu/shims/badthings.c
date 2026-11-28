@@ -122,10 +122,10 @@ SHIM_API void shim_bt_realm_set(int plane, int off, int v)
 {
     PlaneStats *r = world_realm(plane);
     switch (off) {
-    case 0x80f9: r->unk_80f9 = (uint8_t)v; break;
-    case 0x80fa: r->unk_80fa = (uint8_t)v; break;
-    case 0x80fb: r->unk_80fb = (uint8_t)v; break;
-    case 0x80fc: r->unk_80fc = (uint8_t)v; break;
+    case 0x80f9: r->freeze_spread = (uint8_t)v; break;
+    case 0x80fa: r->freeze_target = (uint8_t)v; break;
+    case 0x80fb: r->freeze_years = (uint8_t)v; break;
+    case 0x80fc: r->flock_activity = (uint8_t)v; break;
     default: break;
     }
 }

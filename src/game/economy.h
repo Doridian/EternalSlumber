@@ -19,10 +19,10 @@
  *    sim +6 per mille), in Hell a loan comes due at once (a default
  *    garnishes SOULs);
  *  - charges a penalty for zone buildings without happiness data
- *    (realm unk_8127).
+ *    (realm fate_lock_cost).
  *
- * At the end of the pass (indices into PlaneStats.unk_7ff0[], offset
- * 0x7ff0 + 4 i, see the RW_* names below):
+ * At the end of the pass (PlaneStats.imported and the RealmLabor fields
+ * of PlaneStats.labor, game/state.h):
  *   trained = min(training capacity of active centres, jobs)
  *   workforce: if last year's workforce + surplus + set-8 workers < jobs,
  *     it all goes to work and the rest is a shortfall; else the workforce
@@ -30,7 +30,7 @@
  *   wages = trained workers at (rate D + rate A) / 255 each, other
  *     workers at (rate A + rate C) / 255, the shortfall at (D + B) / 255
  *     up to the trainees left and (B + C) / 255 beyond (all mul_div_clamp,
- *     rates in realm unk_8034..unk_8040, Macromanager funding)
+ *     rates A..D in realm rate_a..rate_d, Macromanager funding)
  *   road upkeep = sum over road cells of 4^(digits of traffic - 1) / 0x45
  *   pennies -= penalty + wages (not in editor mode) + road upkeep
  *
@@ -43,31 +43,6 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-
-/* PlaneStats.unk_7ff0[] (record offset 0x7ff0 + 4 * index) */
-enum {
-    RW_IMPORTED = 0,     /* +0x7ff0: jobs not filled by trained workers */
-    RW_TRAINED = 1,      /* +0x7ff4: homegrown (trained) workers */
-    RW_WORKFORCE = 2,    /* +0x7ff8: workers employed */
-    RW_SHORTFALL = 3,    /* +0x7ffc: jobs without a worker */
-    RW_SURPLUS = 4,      /* +0x8000: workers without a job */
-    RW_LENT = 5,         /* +0x8004: workers lent to / borrowed from the other realm (0x446242) */
-    RW_JOBS_ZONES = 6,   /* +0x8008 */
-    RW_JOBS_SET9 = 7,    /* +0x800c */
-    RW_JOBS_SET17 = 8,   /* +0x8010 Karma stations */
-    RW_JOBS_SET16 = 9,   /* +0x8014 Karma rails */
-    RW_JOBS_SET29 = 10,  /* +0x8018 */
-    RW_JOBS_SET19 = 11,  /* +0x801c banks */
-    RW_JOBS_SET8 = 12,   /* +0x8020 */
-    RW_JOBS_SET13 = 13,  /* +0x8024 ports/gates */
-    RW_JOBS_SET30 = 14,  /* +0x8028 siphons */
-    RW_WAGES = 15,       /* +0x802c: wages paid this year */
-    RW_ROAD_UPKEEP = 16, /* +0x8030 */
-    RW_RATE_A = 17,      /* +0x8034 (new game: 1) */
-    RW_RATE_B = 18,      /* +0x8038 (4) */
-    RW_RATE_C = 19,      /* +0x803c (2) */
-    RW_RATE_D = 20,      /* +0x8040 (0) */
-};
 
 /* 0x43ed55: the realm year of the current realm, incremental. Returns true
  * when the pass is complete. */

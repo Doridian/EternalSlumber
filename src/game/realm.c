@@ -210,7 +210,7 @@ static int32_t set29_supply(int x, int y, int32_t amount, int mode)
                     if (amount < 1)
                         return 0;
                 }
-                realm_cur()->unk_80e1++;
+                realm_cur()->zones_supplied++;
             }
         }
         if (mode == 0 && sim_scan_mark(cx, cy)) {
@@ -233,15 +233,15 @@ void realm_set29_year(void)
                 sc_w(x, y)->siphon.network_charge = set29_collect(x, y);
     sim_clear_scan_marks();
     PlaneStats *r = realm_cur();
-    r->unk_80e3 = 0;
-    r->unk_80e1 = 0;
+    r->rock_yield_left = 0;
+    r->zones_supplied = 0;
     for (int x = 0; x < 100; x++)
         for (int y = 0; y < 100; y++) {
             int32_t v;
             if (mc_set(x, y) == 0x1d && (v = (int32_t)sc(x, y)->siphon.network_charge) != 0)
-                r->unk_80e3 += (uint32_t)set29_supply(x, y, v, 1);
+                r->rock_yield_left += (uint32_t)set29_supply(x, y, v, 1);
         }
-    if (r->unk_80e3 == 0)
+    if (r->rock_yield_left == 0)
         for (int x = 0; x < 100; x++)
             for (int y = 0; y < 100; y++)
                 if (mc_set(x, y) == 0x1d && sc(x, y)->siphon.network_charge == 0)
@@ -296,8 +296,8 @@ static uint32_t *kind_total(PlaneStats *r, bool temp, int kind)
     if (k < 0 || k > 7)
         return NULL;
     if (!temp)
-        return k < 7 ? &r->unk_7f74[k] : &r->unk_7f90[0];
-    return k < 7 ? &r->unk_7f3c[k] : &r->unk_7f58[0];
+        return k < 7 ? &r->zones.perm[k] : &r->zones.perm2[0];
+    return k < 7 ? &r->zones.temp[k] : &r->zones.temp2[0];
 }
 
 static void pop_add(int x, int y, uint32_t n, int kind, bool temp)
@@ -546,7 +546,7 @@ int realm_score_vibes(int x, int y)
     if (v < -3)
         v = -4;
     if (v < -1)
-        realm_cur()->unk_8107++;
+        realm_cur()->unhappy_vibes++;
     return v;
 }
 
@@ -564,7 +564,7 @@ int realm_score_mix(int x, int y)
     if (s > 5)
         s = 6;
     if (s < 2)
-        realm_cur()->unk_8105++;
+        realm_cur()->unhappy_mix++;
     return s;
 }
 
@@ -631,7 +631,7 @@ int realm_score_neighbours(int x, int y)
     if (s < 1)
         s = 0;
     if (s < 1)
-        realm_cur()->unk_8109++;
+        realm_cur()->unhappy_neighbours++;
     return s;
 }
 
@@ -670,7 +670,7 @@ static void zone_happiness(int x, int y)
 void realm_happiness_update(void)
 {
     PlaneStats *r = realm_cur();
-    r->unk_8105 = r->unk_8107 = r->unk_8109 = 0;
+    r->unhappy_mix = r->unhappy_vibes = r->unhappy_neighbours = 0;
     for (int x = 0; x < 100; x++)
         for (int y = 0; y < 100; y++) {
             unsigned set = cell_tileset(x, y);
@@ -1212,8 +1212,8 @@ void realm_age_departures(void)
     for (int k = 0; k < 7; k++)
         for (int j = 0; j < 16; j++) {
             PlaneStatHist *h = &r->hist_a[k * 16 + j];
-            uint32_t dep = h->unk_04;
-            uint32_t left = h->unk_00 - h->v[0] - h->v[1];
+            uint32_t dep = h->moved;
+            uint32_t left = h->total - h->v[0] - h->v[1];
             uint32_t done = 0;
             if (dep != 0 && left != 0) {
                 for (int b = 2; b < 32; b++) {
@@ -1234,7 +1234,7 @@ void realm_age_departures(void)
                     }
                 }
             }
-            h->unk_04 = 0;
+            h->moved = 0;
         }
 }
 
@@ -1248,7 +1248,7 @@ static const uint8_t g_belief_single[16] = {7, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8, 8, 
 static void hist_add(int plane, int kind, int type, int bucket, uint32_t n)
 {
     PlaneStatHist *h = &g_state.plane[plane].stats.hist_b[kind * 16 + type];
-    h->unk_00 += n;
+    h->total += n;
     if (bucket >= 0 && bucket < 32)
         h->v[bucket] += n;
 }
@@ -1339,9 +1339,9 @@ void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t 
             }
         }
         if (k >= 0 && k < 16) {
-            PlaneStatRow *row = &g_state.plane[plane].stats.unk_7a08[k];
+            PlaneStatRow *row = &g_state.plane[plane].stats.ledger[k];
             row->v[p] += count;
-            row->unk_00 += count;
+            row->total += count;
         }
     }
 }
@@ -1367,15 +1367,15 @@ void realm_worker_overflow(int from, int to)
     PlaneStats *r = realm_cur();
     int32_t excess = 0, deficit = 0;
     bool surplus;
-    if (r->unk_7ff0[4] == 0) {
-        deficit = (int32_t)r->unk_7ff0[5];
+    if (r->labor.surplus == 0) {
+        deficit = (int32_t)r->labor.lent;
         surplus = false;
     } else {
-        surplus = r->unk_7ff0[5] <= r->unk_7ff0[4];
+        surplus = r->labor.lent <= r->labor.surplus;
         if (surplus)
-            excess = (int32_t)(r->unk_7ff0[4] - r->unk_7ff0[5]);
+            excess = (int32_t)(r->labor.surplus - r->labor.lent);
         else
-            deficit = (int32_t)(r->unk_7ff0[5] - r->unk_7ff0[4]);
+            deficit = (int32_t)(r->labor.lent - r->labor.surplus);
     }
     if (excess > 100 || deficit != 0) {
         world_select_plane(to);
@@ -1441,13 +1441,13 @@ void realm_worker_overflow(int from, int to)
         world_select_plane(from);
         r = realm_cur();
         if (surplus)
-            r->unk_7ff0[5] += moved;
-        else if (r->unk_7ff0[5] < moved)
-            r->unk_7ff0[5] = 0;
+            r->labor.lent += moved;
+        else if (r->labor.lent < moved)
+            r->labor.lent = 0;
         else {
-            r->unk_7ff0[5] -= moved;
-            if (r->unk_7ff0[4] < r->unk_7ff0[5])
-                r->unk_7ff0[5] = r->unk_7ff0[4];
+            r->labor.lent -= moved;
+            if (r->labor.surplus < r->labor.lent)
+                r->labor.lent = r->labor.surplus;
         }
     }
     world_select_plane(saved);
@@ -1458,7 +1458,7 @@ void realm_ports_year(void)
 {
     PlaneStats *r = realm_cur();
     for (int i = 0; i < (int8_t)r->n_ports && i < 50; i++) {
-        uint8_t x = r->ports[i][0], y = r->ports[i][1];
+        uint8_t x = r->ports[i].x, y = r->ports[i].y;
         SimCell *c = sc_w(x, y);
         c->gate.souls_last = c->gate.souls;
         c->gate.souls = 0;
@@ -1470,7 +1470,7 @@ void realm_ports_animate(void)
 {
     PlaneStats *r = realm_cur();
     for (int i = 0; i < (int8_t)r->n_ports && i < 50; i++) {
-        int8_t x = (int8_t)r->ports[i][0], y = (int8_t)r->ports[i][1];
+        int8_t x = (int8_t)r->ports[i].x, y = (int8_t)r->ports[i].y;
         uint32_t traffic = sc(x, y)->gate.souls;
         uint32_t c = mc(x, y);
         unsigned e = (c >> 16) & 0x7f;
@@ -1532,7 +1532,7 @@ bool realm_siphon_meter(void *ctx, const MapView *v, int x, int y, int index0, u
 /* 0x42dd50 */
 void realm_siphons_fill(void)
 {
-    uint32_t pool = realm_cur()->unk_7f38;
+    uint32_t pool = realm_cur()->siphoned;
     for (int x = 0; x < 100; x++)
         for (int y = 0; y < 100; y++) {
             if (mc_set(x, y) != 0x1e)
@@ -1566,6 +1566,6 @@ void realm_hist_totals(void)
             uint32_t s = 0;
             for (int b = 0; b < 32; b++)
                 s += h->v[b];
-            h->unk_00 = s;
+            h->total = s;
         }
 }

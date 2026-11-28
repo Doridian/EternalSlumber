@@ -376,8 +376,8 @@ static void step(int t)
         sim_update(0);
         for (int pl = 1; pl <= 3; pl += 2) {
             PlaneStats *r = world_realm(pl);
-            if (r->unk_80fa == 0 && r->unk_80f9 != 0)
-                r->unk_80fb = 0; /* recede now, not years later */
+            if (r->freeze_target == 0 && r->freeze_spread != 0)
+                r->freeze_years = 0; /* recede now, not years later */
         }
     }
 }

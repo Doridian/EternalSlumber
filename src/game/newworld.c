@@ -269,7 +269,7 @@ void realm_tile_info_init(void)
 /* 0x452581 */
 void realm_tile_info_fill(void)
 {
-    realm_cur()->unk_8046 = 1;
+    realm_cur()->cost_level = 1;
     tile_info_fill(g_world.tile_info, g_world.plane == GS_PLANE_HELL);
     realm_tile_costs_update(true);
 }
@@ -290,7 +290,7 @@ void realm_tile_costs_update(bool force)
                         g_build.special_pos[i][0] = (uint8_t)x, g_build.special_pos[i][1] = (uint8_t)y;
                 }
     }
-    if (r->unk_8046 == 100 && !force)
+    if (r->cost_level == 100 && !force)
         return;
     uint32_t v = g_state.embos_next.hi < 1 ? g_state.embos_next.lo : 1000000001u;
     uint32_t level = 0, lo = 0, top = 0, a = 0, b = 0;
@@ -309,14 +309,14 @@ void realm_tile_costs_update(bool force)
     if (level == 0)
         level = a + (v - lo) / ((top - lo) / (b - a));
     if (!force) {
-        if (level <= r->unk_8046)
+        if (level <= r->cost_level)
             return;
-    } else if (level < r->unk_8046) {
-        level = r->unk_8046;
+    } else if (level < r->cost_level) {
+        level = r->cost_level;
     }
     for (unsigned i = 0; i < REALM_TILE_TYPES; i++)
         g_world.tile_info[i].cost = g_world.tile_info[i].base_cost * level / 20;
-    r->unk_8046 = (uint8_t)level;
+    r->cost_level = (uint8_t)level;
 }
 
 /* ---- after loading ------------------------------------------------------------------ */
@@ -356,10 +356,10 @@ void game_init_defaults(void)
 
 static void realm_defaults(PlaneStats *r)
 {
-    r->unk_7ff0[17] = 1;  /* +0x8034 */
-    r->unk_7ff0[18] = 4;  /* +0x8038 */
-    r->unk_7ff0[19] = 2;  /* +0x803c */
-    r->unk_80f8 = 100;
+    r->rate_a = 1; /* +0x8034 */
+    r->rate_b = 4; /* +0x8038 */
+    r->rate_c = 2; /* +0x803c */
+    r->avg_quotient = 100;
     /* +0x812f = 1 is past the saved record (runtime, not kept) */
 }
 
@@ -367,7 +367,7 @@ static void realm_plane_init(int plane)
 {
     world_select_plane(plane);
     g_build.view_flags[plane] = 0xc0;
-    realm_cur()->unk_78c4[0][0] = 0;
+    realm_cur()->n_set9 = 0;
     for (int x = 0; x < 100; x++)
         for (int y = 0; y < 100; y++) {
             *cell_ptr(x, y) = 0;

@@ -321,71 +321,179 @@ _Static_assert(offsetof(SimCellPort, river) == 0x0f, "SimCellPort layout");
 _Static_assert(offsetof(SimCellGuide, unk_0f) == 0x0f, "SimCellGuide layout");
 _Static_assert(offsetof(SimCellLimbo, road_y) == 0x0e, "SimCellLimbo layout");
 
-/* Per-realm statistics record, 0x812b bytes packed in the original
- * (Hell 0x630520, Heaven 0x5b2f70; the current one is *0x630428, see
- * realm_cur() in game/world.h). Offsets are the record offsets. */
+/* A map cell position as the realm's structure lists keep it (packed
+ * {x, y} bytes; 0xff, 0xff marks a removed entry in some lists). */
+typedef struct CellXY {
+    uint8_t x, y;
+} CellXY;
+
+/* ---- The per-realm statistics record ---------------------------------------
+ *
+ * 0x812b bytes packed in the original (Hell 0x630520, Heaven 0x5b2f70; the
+ * current one is *0x630428, see realm_cur() in game/world.h). Offsets in
+ * the comments are the record offsets. Part of it is copied once a year
+ * into the GraphSummary records (below) for the graph views; the parts
+ * both have are the shared types RealmZoneTotals, RealmLabor and
+ * RealmFacilities. */
+
+/* SOULs of one [zone kind][belief type] cell, by age bucket. */
 typedef struct PlaneStatHist {
-    uint32_t unk_00, unk_04;
-    uint32_t v[32];       /* +0x08 */
+    uint32_t total;       /* +0x00: sum of v[] */
+    /* +0x04: SOULs moving this pass. hist_a: the zone scan's age steps
+     * (realm_age_departures moves that many one bucket down, then clears
+     * it); hist_b: SOULs that arrived (souls.c ledger_take; settle_arrivals
+     * moves them into hist_a) */
+    uint32_t moved;
+    uint32_t v[32];       /* +0x08: by age bucket */
     uint8_t unk_88;
 } PlaneStatHist;          /* 0x89 bytes */
 
+/* SOULs in transit of one category (game/souls.h), by belief type. */
 typedef struct PlaneStatRow {
-    uint32_t unk_00;
-    uint32_t v[16];       /* +0x04 */
+    uint32_t total;       /* +0x00: sum of v[] */
+    uint32_t v[16];       /* +0x04: by belief type */
 } PlaneStatRow;           /* 0x44 bytes */
 
+/* SOULs and capacity per zone kind. Realm +0x7f3c (kept by realm.c and
+ * economy.c), GraphSummary +0x068 (the Population Graph). The graphs add
+ * temp2 to temp and perm2 to perm and label the first PERMANENT and the
+ * second TEMPORARY, the opposite of the port's perm/temp naming of the sim
+ * cell counts (game/realm.h: +2 perm, +6 temp). */
+typedef struct RealmZoneTotals {
+    /* +0x00: SOULs per zone kind of the sim +6 counts (realm_temp_add);
+     * kind 7 lands in temp2[0] like the original */
+    uint32_t temp[7];
+    uint32_t temp2[7];         /* +0x1c: only loaded, saved and copied by the game */
+    uint32_t perm[7];          /* +0x38: the sim +2 counts (realm_perm_add); kind 7 in perm2[0] */
+    uint32_t perm2[7];         /* +0x54: only loaded, saved and copied by the game */
+    uint32_t capacity[8];      /* +0x70: capacity per zone kind ([7] special structures) */
+    uint32_t idle_capacity[8]; /* +0x90: of it in shaded (frozen / abandoned) buildings; ver > 7179 */
+} RealmZoneTotals;
+
+/* Indexes of RealmLabor.jobs: jobs per kind of structure, in the order of
+ * economy.c's per-set totals. */
+enum {
+    JOBS_ZONES = 0, /* zone buildings (RealmTileInfo.unk_08) */
+    JOBS_SET9,
+    JOBS_SET17,     /* Karma stations */
+    JOBS_SET16,     /* Karma rails */
+    JOBS_SET29,
+    JOBS_SET19,     /* banks */
+    JOBS_SET8,
+    JOBS_SET13,     /* ports/gates */
+    JOBS_SET30,     /* siphons */
+    JOBS_KINDS
+};
+
+/* The workers (Angels / Demons) of a realm's year (economy_realm_year,
+ * game/economy.h). Realm +0x7ff4, GraphSummary +0x11c (the Labor Graph and
+ * the ledger). */
+typedef struct RealmLabor {
+    uint32_t trained;     /* +0x00: homegrown (trained) workers */
+    uint32_t workforce;   /* +0x04: workers employed */
+    uint32_t shortfall;   /* +0x08: jobs without a worker */
+    uint32_t surplus;     /* +0x0c: workers without a job */
+    uint32_t lent;        /* +0x10: workers lent to / borrowed from the other realm (0x446242) */
+    uint32_t jobs[9];     /* +0x14: [JOBS_*] */
+    uint32_t wages;       /* +0x38: wages paid this year */
+    uint32_t road_upkeep; /* +0x3c */
+} RealmLabor;
+
+/* Indexes of RealmFacilities' arrays (the Structures Graph's columns). */
+enum {
+    FAC_SET13 = 0, /* GATES: ports/gates */
+    FAC_SET17,     /* STATIONS: Karma stations */
+    FAC_SET7,      /* TOPIAS: set 7, the training capacity */
+    FAC_SET9,      /* PORTS: set 9 */
+    FAC_SET8,      /* T-CENTERS: set 8 */
+    FAC_KINDS
+};
+
+/* Capacity and use of the realm's facilities, per FAC_* kind. Realm
+ * +0x804f (economy.c), GraphSummary +0x160 (the Structures Graph). */
+typedef struct RealmFacilities {
+    uint32_t capacity[5];      /* +0x00 */
+    uint32_t idle_capacity[5]; /* +0x14: of it in shaded or idle structures; ver > 7179 */
+    uint32_t used[5];          /* +0x28 */
+} RealmFacilities;
+
 typedef struct PlaneStats {
-    /* [zone kind 0..6][16] (index kind * 16 + j, 0x445416 walks it as
-     * kind * 0x890 + j * 0x89): SOUL counts, v[] by age bucket.
-     * hist_a this year, hist_b the previous one. */
-    PlaneStatHist hist_a[112];   /* +0x0000 */
-    PlaneStatHist hist_b[112];   /* +0x3bf0 */
-    uint32_t unk_77e0[16];
-    uint32_t unk_7820[16];
-    /* +0x7860: the realm's ports/gates (tile set 13 origin cells), {x, y},
-     * n_ports used; walked by 0x46114f, 0x446829, 0x447e8f. */
-    uint8_t ports[50][2];
-    uint8_t unk_78c4[128][2];
-    uint8_t unk_79c4[20][2];     /* ver > 7109 */
+    /* [zone kind 0..6][belief type 0..15] (index kind * 16 + j, 0x445416
+     * walks it as kind * 0x890 + j * 0x89): hist_a the residents, hist_b
+     * the SOULs on their way in (game/souls.h). */
+    PlaneStatHist hist_a[112];        /* +0x0000 */
+    PlaneStatHist hist_b[112];        /* +0x3bf0 */
+    uint32_t residents_by_belief[16]; /* +0x77e0: residents per belief type */
+    uint32_t residents_by_kind[16];   /* +0x7820: residents per zone kind (7 used) */
+    /* +0x7860: the realm's ports/gates (tile set 13 origin cells), n_ports
+     * used; walked by 0x46114f, 0x446829, 0x447e8f. */
+    CellXY ports[50];
+    /* +0x78c4: the realm's set-9 structures (the Structures Graph's PORTS;
+     * boats sail and SOULs ride between them: karma_year, souls.c
+     * take_portal). The original's list is CellXY[128] with the count in
+     * the first byte: set9[i - 1] is its entry i. */
+    uint8_t n_set9;
+    uint8_t unk_78c5;
+    CellXY set9[127];                 /* +0x78c6 */
+    CellXY banks[20];                 /* +0x79c4: set-19 origin cells, n_banks used; ver > 7109 */
     uint32_t unk_79ec[7];
-    PlaneStatRow unk_7a08[16];
-    uint8_t unk_7e48[16][2];
-    uint32_t unk_7e68[16];
-    uint32_t unk_7ea8;
-    uint32_t unk_7eac[16];
+    PlaneStatRow ledger[16];          /* +0x7a08: SOULs in transit per category (game/souls.h) */
+    /* +0x7e48: per category, the cell of the newest SOUL group (the one
+     * furthest along x * 100 + y, soul_group_add) and the group */
+    CellXY newest_pos[16];
+    uint32_t newest_group[16];        /* +0x7e68 */
+    uint32_t on_roads;                /* +0x7ea8: SOULs in groups on the roads */
+    uint32_t on_roads_by_cat[16];     /* +0x7eac: per category */
     uint32_t unk_7eec;
-    uint32_t unk_7ef0[16];
-    uint32_t unk_7f30, unk_7f34, unk_7f38;
-    uint32_t unk_7f3c[7], unk_7f58[7], unk_7f74[7], unk_7f90[7];
-    uint32_t unk_7fac[8];
-    uint32_t unk_7fcc[8];        /* ver > 7179 */
-    uint32_t population;         /* +0x7fec: SOULs in the realm (status bar, 0x447243) */
-    uint32_t unk_7ff0[21];       /* +0x7ff0..+0x8040 */
-    uint8_t n_ports;             /* +0x8044: entries used in ports[] (= set-13 cells) */
-    uint8_t unk_8045, unk_8046;
-    uint32_t unk_8047, unk_804b;
-    uint32_t unk_804f[5];
-    uint32_t unk_8063[5];        /* ver > 7179 */
-    uint32_t unk_8077[5];
-    uint32_t unk_808b[5];
-    uint32_t unk_809f[16];
-    uint16_t n_zones;            /* +0x80df: zone cells (tile sets 14/15, origin cells) */
-    uint16_t unk_80e1;
-    uint32_t unk_80e3, unk_80e7, unk_80eb;
-    uint8_t unk_80ef;            /* clamped to <= 100 on load (else 0) */
+    uint32_t siphoned_by_cat[16];     /* +0x7ef0: SOULs waiting in the siphons per category */
+    /* +0x7f30, +0x7f34, +0x7f38: siphons (set 30) built, their capacity,
+     * SOULs held (the siphon pool) */
+    uint32_t n_siphons, siphon_capacity, siphoned;
+    RealmZoneTotals zones;            /* +0x7f3c */
+    uint32_t population;              /* +0x7fec: SOULs in the realm (status bar, 0x447243) */
+    uint32_t imported;                /* +0x7ff0: jobs not filled by trained workers */
+    RealmLabor labor;                 /* +0x7ff4 */
+    /* +0x8034, +0x8038, +0x803c, +0x8040: wage rates (Macromanager
+     * funding; new game 1, 4, 2, 0), see game/economy.h */
+    uint32_t rate_a, rate_b, rate_c, rate_d;
+    uint8_t n_ports;                  /* +0x8044: entries used in ports[] (= set-13 cells) */
+    uint8_t port_cursor;              /* +0x8045: last ports[] entry souls_gate_spawn used (round robin) */
+    uint8_t cost_level;               /* +0x8046: building cost level 1..100 (realm_tile_costs_update) */
+    uint32_t bank_capacity;           /* +0x8047: summed capacity of the banks */
+    uint32_t n_banks;                 /* +0x804b: entries used in banks[] */
+    RealmFacilities facilities;       /* +0x804f */
+    uint32_t advice[5];               /* +0x808b: the advisors' issue codes, ascending (ui/advisors.c) */
+    uint32_t lost_by_cat[16];         /* +0x809f: SOULs lost this flow pass per category */
+    uint16_t n_zones;                 /* +0x80df: zone cells (tile sets 14/15, origin cells) */
+    uint16_t zones_supplied;          /* +0x80e1: zones the set-29 network reaches (realm_set29_year) */
+    uint32_t rock_yield_left;         /* +0x80e3: set-29 yield left over */
+    uint32_t station_unlinked;        /* +0x80e7: an active Karma station without rails (economy.c) */
+    uint32_t years_per_soul_sum;      /* +0x80eb: SOUL-years per SOUL summed over the zone buildings */
+    uint8_t loans;                    /* +0x80ef: bank loans taken; clamped to <= 100 on load (else 0) */
     uint32_t unk_80f0, unk_80f4;
-    uint8_t unk_80f8, unk_80f9, unk_80fa, unk_80fb, unk_80fc;
+    uint8_t avg_quotient;             /* +0x80f8: average AQ (Heaven) / DQ (Hell), percent */
+    /* +0x80f9, +0x80fa, +0x80fb, +0x80fc: Hell Freezes Over / My Blue
+     * Heaven (game/sim.c freeze_timer): spread so far, spread target,
+     * years before it recovers; Birds of Paradise / Bats out of Hell
+     * activity since the last check (flock_timer) */
+    uint8_t freeze_spread, freeze_target, freeze_years, flock_activity;
     /* +0x80fd: a SOUL pool (bignum) that the status bar adds to both
      * realms' population for its "SOULs:" total; set-5 cells drain into it
      * (0x4606cf bignum_sub). */
     Bignum souls;
-    uint16_t unk_8105, unk_8107, unk_8109; /* ver > 6999 */
-    uint32_t unk_810b, unk_810f, unk_8113, unk_8117; /* ver > 7010 */
-    uint32_t unk_811b;           /* ver > 7024 */
-    uint32_t unk_811f;           /* ver > 7139 */
-    uint32_t unk_8123;           /* ver > 7165 */
-    uint32_t unk_8127;           /* ver > 7174 */
+    /* +0x8105, +0x8107, +0x8109: unhappy zone buildings by reason (perm/temp
+     * mix, vibes, neighbours; realm_score_*); ver > 6999 */
+    uint16_t unhappy_mix, unhappy_vibes, unhappy_neighbours;
+    /* +0x810b, +0x810f, +0x8113, +0x8117 (ver > 7010): SOULs arrived
+     * through the gates this year and their pennies; SOULs lost this year
+     * and their cost */
+    uint32_t arrivals, arrival_income, lost, lost_cost;
+    uint32_t lost_at_ports;           /* +0x811b: SOULs lost riding set-9 structures this pass; ver > 7024 */
+    uint32_t variety;                 /* +0x811f: variety score of the realm's structures; ver > 7139 */
+    uint32_t lost_no_road;            /* +0x8123: SOULs lost leaving zones without a road this year; ver > 7165 */
+    /* +0x8127: the year's charge for zone buildings without happiness data
+     * (the ledger's "Fate Locks"); ver > 7174 */
+    uint32_t fate_lock_cost;
 } PlaneStats;
 
 typedef struct MapPlaneState {
@@ -461,21 +569,23 @@ typedef struct Rec72 {
     uint32_t shift;             /* +0x6e: samples are value >> shift; ver > 7124 */
 } Rec72;
 
-/* 0x6399d0 and 0x639480: two summary records read by the graph views
- * (0x4113ca budget graph, 0x415d87, 0x412362). All fields ver > 7160. */
+/* 0x6399d0 (Heaven) and 0x639480 (Hell): the realms' statistics as of the
+ * last year end, read by the graph views. graph_history_record (0x40d34b,
+ * ui/graphview.c) copies them from the PlaneStats fields of the same names
+ * once a year; nothing else writes them but the loader. All fields
+ * ver > 7160. */
 typedef struct GraphSummary {
-    uint32_t unk_000[16];
-    uint8_t unk_040[20][2];
-    uint32_t unk_068[7], unk_084[7], unk_0a0[7], unk_0bc[7];
-    uint32_t unk_0d8[8];
-    uint32_t unk_0f8[8];        /* ver > 7179 */
-    uint32_t unk_118[18];       /* +0x118..+0x15c */
-    uint32_t unk_160[5];
-    uint32_t unk_174[5];        /* ver > 7179 */
-    uint32_t unk_188[5];
-    uint8_t unk_19c;
-    uint32_t unk_19d, unk_1a1, unk_1a5, unk_1a9;
-    uint32_t unk_1ad;           /* ver > 7174 */
+    uint32_t residents_by_belief[16]; /* +0x000 */
+    CellXY banks[20];                 /* +0x040: n_banks used */
+    RealmZoneTotals zones;            /* +0x068 */
+    uint32_t population;              /* +0x118 */
+    RealmLabor labor;                 /* +0x11c */
+    uint32_t n_banks;                 /* +0x15c */
+    RealmFacilities facilities;       /* +0x160 */
+    uint8_t avg_quotient;             /* +0x19c */
+    Bignum souls;                     /* +0x19d */
+    uint32_t arrival_income, lost_cost; /* +0x1a5, +0x1a9 */
+    uint32_t fate_lock_cost;          /* +0x1ad: ver > 7174 */
 } GraphSummary;
 
 /* The planet (Earth) view module (block written by 0x495300). */

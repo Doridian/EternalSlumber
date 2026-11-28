@@ -227,8 +227,7 @@ bool build_area_free(int x, int y, int size)
 static bool place_set9(int x, int y, unsigned index, int size)
 {
     PlaneStats *r = realm_cur();
-    uint8_t(*list)[2] = r->unk_78c4;
-    if ((int8_t)list[0][0] >= 0x7f)
+    if ((int8_t)r->n_set9 >= 0x7f)
         return false;
     if (x == 0 || y + 1 == size || size + x == 100 || y == 99)
         return false;
@@ -272,13 +271,14 @@ static bool place_set9(int x, int y, unsigned index, int size)
     s->souls_last = 0;
     s->unk_0d = 3;
     s->unk_0e = 1;
-    unsigned n = list[0][0], i = 1;
+    /* entry i of the original's list is set9[i - 1] */
+    unsigned n = r->n_set9, i = 1;
     bool done = false;
     if (n != 0) {
         do {
-            if ((int8_t)list[i][0] < 0) {
-                list[0][0] = (uint8_t)++n;
-                list[i][0] = (uint8_t)x, list[i][1] = (uint8_t)y;
+            if ((int8_t)r->set9[i - 1].x < 0) {
+                r->n_set9 = (uint8_t)++n;
+                r->set9[i - 1] = (CellXY){(uint8_t)x, (uint8_t)y};
                 done = true;
             } else {
                 i++;
@@ -286,8 +286,8 @@ static bool place_set9(int x, int y, unsigned index, int size)
         } while (i <= n && i < 128 && !done);
     }
     if (!done && n + 1 < 128) {
-        list[0][0] = (uint8_t)++n;
-        list[n][0] = (uint8_t)x, list[n][1] = (uint8_t)y;
+        r->n_set9 = (uint8_t)++n;
+        r->set9[n - 1] = (CellXY){(uint8_t)x, (uint8_t)y};
     }
     tint_if_no_access(x, y, size, 3);
     return true;
@@ -444,7 +444,7 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
             snd(0x10021, 2);
             return false;
         }
-    } else if (set == 19 && r->unk_804b > 19) {
+    } else if (set == 19 && r->n_banks > 19) {
         snd(0x10021, 2);
         return false;
     }
@@ -453,7 +453,7 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
     if (set == 13) {
         int n = (int8_t)r->n_ports;
         if (n >= 0 && n < 50)
-            r->ports[n][0] = (uint8_t)x, r->ports[n][1] = (uint8_t)y;
+            r->ports[n] = (CellXY){(uint8_t)x, (uint8_t)y};
         r->n_ports++;
     } else if (set == 17 || set == 18) {
         /* Karma stations stand on all three planes */
@@ -590,13 +590,13 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         snd(orig_index == 0 ? 0x10019 : orig_index == 1 ? 0x1001a : 0x1001b, 2);
         break;
     case 19: {
-        uint32_t n = r->unk_804b;
+        uint32_t n = r->n_banks;
         if (n < 20)
-            r->unk_79c4[n][0] = (uint8_t)x, r->unk_79c4[n][1] = (uint8_t)y;
+            r->banks[n] = (CellXY){(uint8_t)x, (uint8_t)y};
         s->bank.loan = 0;
         s->bank.years_left = 0, s->bank.rate = 0;
-        r->unk_804b++;
-        r->unk_8047 += SPEC(set19, index).capacity;
+        r->n_banks++;
+        r->bank_capacity += SPEC(set19, index).capacity;
         cell_clear_flags(x, y, 2);
         snd(0x10056, 2);
         break;
@@ -611,8 +611,8 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
     case 30:
         s->limbo.souls = 0, s->limbo.souls_last = 0, s->limbo.served = 0;
         s->limbo.road_x = -1, s->limbo.road_y = -1;
-        r->unk_7f30++;
-        r->unk_7f34 += SPEC(set30, index).capacity;
+        r->n_siphons++;
+        r->siphon_capacity += SPEC(set30, index).capacity;
         cell_clear_flags(x, y, 2);
         snd(0x1001e, 2);
         break;

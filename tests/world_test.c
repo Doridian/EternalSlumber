@@ -337,13 +337,13 @@ static void check_save(const char *path)
         CHECK(zone_cells == r->n_zones, "%s: n_zones %u != zone cells %d", name, r->n_zones, zone_cells);
         CHECK(sets[13] == r->n_ports, "%s: n_ports %u != set-13 cells %d", name, r->n_ports, sets[13]);
         for (int i = 0; i < r->n_ports && i < 50; i++) {
-            int x = r->ports[i][0], y = r->ports[i][1];
+            int x = r->ports[i].x, y = r->ports[i].y;
             CHECK(x < GS_MAP_W && y < GS_MAP_H && cell_tileset(x, y) == 13, "%s: port %d (%d,%d) not set 13", name, i,
                   x, y);
             for (int j = 0; j < i; j++)
-                CHECK(r->ports[j][0] != x || r->ports[j][1] != y, "%s: port %d repeats", name, i);
+                CHECK(r->ports[j].x != x || r->ports[j].y != y, "%s: port %d repeats", name, i);
         }
-        CHECK(r->unk_80ef <= 100, "%s: +0x80ef not clamped", name);
+        CHECK(r->loans <= 100, "%s: +0x80ef not clamped", name);
     }
     world_select_plane(GS_PLANE_MIDDLE);
     CHECK(realm_cur() == world_realm(1), "plane 2 keeps Hell's realm");

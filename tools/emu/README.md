@@ -101,7 +101,7 @@ for save in SAVES:
   table), or put them in `bridge.state_regions`.
   `h.uncompared_writes()` shows what the original changed outside the
   compared set.
-- `h.diff(ignore=['plane[1].stats.unk_80f8', 'objects['])` skips known
+- `h.diff(ignore=['plane[1].stats.avg_quotient', 'objects['])` skips known
   differences (exact names, or prefixes ending in `.` or `[`).
 
 ## Pieces

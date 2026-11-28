@@ -69,8 +69,8 @@ void world_apply_loaded(GameState *gs)
     /* save_load_plane (0x48a83a) clamps this byte while reading; savegame.c
      * keeps the file value so files round-trip. */
     for (int pl = GS_PLANE_HELL; pl <= GS_PLANE_HEAVEN; pl += 2)
-        if (g_state.plane[pl].stats.unk_80ef > 100)
-            g_state.plane[pl].stats.unk_80ef = 0;
+        if (g_state.plane[pl].stats.loans > 100)
+            g_state.plane[pl].stats.loans = 0;
     /* End of save_load_game 0x48f837: selects planes 2, 3, 1 and between
      * them runs 0x4506b6(0x19/0x18/0x17, 1) unless the view shows zone
      * detail, and 0x452267(1) after Heaven and Hell (game/newworld.c). */

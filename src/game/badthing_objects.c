@@ -239,7 +239,7 @@ static void think_flock(MapObjectRec *o, const MapObjectRec *b)
 {
     int8_t x = b->x, y = b->y;
     unsigned frame = b->frame;
-    realm_cur()->unk_80fc++;
+    realm_cur()->flock_activity++;
     if (frame > 7 && frame < 10) {
         /* resting on a special structure */
         g_state.unk_5b2f5c = 0;
