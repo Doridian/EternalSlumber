@@ -222,7 +222,7 @@ static uint8_t *decode_dib(const uint8_t *bih, uint32_t len, int *out_w, int *ou
     return rgba;
 }
 
-/* An RT_CURSOR resource: hotspot (2 x u16), then the image. */
+/* An RT_CURSOR resource: hotspot x, y (2 x u16), then the image. */
 static PlatCursor *decode_cursor(const uint8_t *d, uint32_t len)
 {
     int w, h;
@@ -234,18 +234,32 @@ static PlatCursor *decode_cursor(const uint8_t *d, uint32_t len)
     return pc;
 }
 
+/* A group cursor / icon resource: NEWHEADER, then 14-byte entries whose
+ * last u16 is the id of the RT_CURSOR / RT_ICON resource with the image. */
+enum {
+    GRP_COUNT = 4,  /* NEWHEADER.ResCount */
+    GRP_ENTRIES = 6,
+    GRP_ENTRY_SIZE = 14,
+    GRP_ENTRY_ID = 12,
+};
+
+/* The first image of group resource `id` (of type `group`, images of type
+ * `type`), or NULL. */
+static const uint8_t *group_first_image(unsigned group, unsigned type, unsigned id, uint32_t *len)
+{
+    const uint8_t *grp = exe_res_find(group, id, len);
+    if (!grp || *len < GRP_ENTRIES + GRP_ENTRY_SIZE || rd16(grp + GRP_COUNT) == 0)
+        return NULL;
+    return exe_res_find(type, rd16(grp + GRP_ENTRIES + GRP_ENTRY_ID), len);
+}
+
 /* 0x4b9125: LoadCursorA(hInstance, MAKEINTRESOURCE(id)). */
 PlatCursor *gfx_cursor_load(unsigned id)
 {
     uint32_t len;
     if (!exe_res_open("ALIFE.EXE"))
         return NULL;
-    const uint8_t *grp = exe_res_find(EXE_RT_GROUP_CURSOR, id, &len);
-    /* NEWHEADER (6 bytes) + first 14-byte entry; its last u16 is the
-     * RT_CURSOR id. */
-    if (!grp || len < 6 + 14 || rd16(grp + 4) == 0)
-        return NULL;
-    const uint8_t *cur = exe_res_find(EXE_RT_CURSOR, rd16(grp + 6 + 12), &len);
+    const uint8_t *cur = group_first_image(EXE_RT_GROUP_CURSOR, EXE_RT_CURSOR, id, &len);
     return cur ? decode_cursor(cur, len) : NULL;
 }
 
@@ -257,12 +271,7 @@ void gfx_window_icon_load(unsigned id)
     uint32_t len;
     if (!exe_res_open("ALIFE.EXE"))
         return;
-    const uint8_t *grp = exe_res_find(EXE_RT_GROUP_ICON, id, &len);
-    /* NEWHEADER (6 bytes) + first 14-byte entry; its last u16 is the
-     * RT_ICON id. */
-    if (!grp || len < 6 + 14 || rd16(grp + 4) == 0)
-        return;
-    const uint8_t *ico = exe_res_find(EXE_RT_ICON, rd16(grp + 6 + 12), &len);
+    const uint8_t *ico = group_first_image(EXE_RT_GROUP_ICON, EXE_RT_ICON, id, &len);
     int w, h;
     uint8_t *rgba = ico ? decode_dib(ico, len, &w, &h) : NULL;
     if (rgba)
