@@ -68,7 +68,7 @@ static void write_ppm(const char *name)
     char path[1024];
     snprintf(path, sizeof path, "%s_%s.ppm", g_prefix, name);
     const GfxSurface *scr = gfx_screen();
-    uint8_t pal[256 * 4];
+    GfxPalEntry pal[256];
     gfx_palette_get(pal, 0, 256);
     FILE *f = fopen(path, "wb");
     if (!f) {
@@ -78,10 +78,10 @@ static void write_ppm(const char *name)
     fprintf(f, "P6\n%d %d\n255\n", scr->width, scr->height);
     for (int y = 0; y < scr->height; y++)
         for (int x = 0; x < scr->width; x++) {
-            const uint8_t *c = pal + scr->pixels[(size_t)y * scr->stride + x] * 4;
-            fputc(c[0], f);
-            fputc(c[1], f);
-            fputc(c[2], f);
+            const GfxPalEntry *c = &pal[scr->pixels[(size_t)y * scr->stride + x]];
+            fputc(c->r, f);
+            fputc(c->g, f);
+            fputc(c->b, f);
         }
     fclose(f);
     printf("wrote %s\n", path);
@@ -295,7 +295,7 @@ int main(int argc, char **argv)
     gfx_font_load(501);
     long len = 0;
     uint8_t *raw = read_resource(0x21, &len);
-    uint8_t *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
+    GfxPalEntry *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
     if (pal)
         gfx_palette_set(pal, GFX_PAL_FIRST, GFX_PAL_COUNT);
     free(pal);

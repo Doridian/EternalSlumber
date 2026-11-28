@@ -181,7 +181,7 @@ void akos_set_costume(int actor, int slot)
 /* --- palette (0x4d5c35-0x4d5ef7) ----------------------------------------- */
 
 /* 0x4d5d9d */
-int akos_closest_color(const uint8_t *rgbx, int r, int g, int b)
+int akos_closest_color(const GfxPalEntry *rgbx, int r, int g, int b)
 {
     r = r > 255 ? 255 : r < 0 ? 0 : r;
     g = g > 255 ? 255 : g < 0 ? 0 : g;
@@ -189,8 +189,8 @@ int akos_closest_color(const uint8_t *rgbx, int r, int g, int b)
     int best = 11;
     int32_t best_d = INT32_MAX;
     for (int i = 11; i < 0xb0; i++) {
-        const uint8_t *e = rgbx + i * 4;
-        int dr = (r & 0xfc) - (e[0] & 0xfc), dg = (g & 0xfc) - (e[1] & 0xfc), db = (b & 0xfc) - (e[2] & 0xfc);
+        const GfxPalEntry *e = &rgbx[i];
+        int dr = (r & 0xfc) - (e->r & 0xfc), dg = (g & 0xfc) - (e->g & 0xfc), db = (b & 0xfc) - (e->b & 0xfc);
         if (dr == 0 && dg == 0 && db == 0)
             return i;
         int32_t d = g_dist_b[abs(db)] + g_dist_g[abs(dg)] + g_dist_r[abs(dr)];
@@ -212,7 +212,7 @@ static int scale_256(int x, int f)
 }
 
 /* 0x4d5ef7. The last argument of the original (always 0) is unused. */
-void akos_build_remap(int actor, const uint8_t *rgbx, int r, int g, int b)
+void akos_build_remap(int actor, const GfxPalEntry *rgbx, int r, int g, int b)
 {
     AkosActor *a = akos_actor(actor);
     const AkosFile *f = actor_costume(actor);

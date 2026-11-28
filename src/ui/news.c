@@ -101,7 +101,7 @@ static void set_palette_resource(uint32_t id)
 {
     long len = 0;
     uint8_t *raw = read_resource(id, &len);
-    uint8_t *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
+    GfxPalEntry *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
     free(raw);
     if (pal)
         gfx_palette_set(pal, GFX_PAL_FIRST, GFX_PAL_COUNT);

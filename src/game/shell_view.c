@@ -77,7 +77,7 @@ static uint8_t *read_resource(uint32_t id, size_t *len)
 /* 0x408eb0 tile_load_all: the original loads tile sets 1-31 into slots
  * 0-30 with the progress bar, builds the shade tables from the game
  * palette and seeds the fades (tile_init 0x4e66b0, from the game RNG). */
-bool shell_view_init(const uint8_t *rgbx)
+bool shell_view_init(const GfxPalEntry *rgbx)
 {
     tile_draw_init(1);
     if (rgbx)

@@ -27,7 +27,7 @@ extern int g_drag_x0, g_drag_y0, g_drag_x, g_drag_y, g_drag_plane;
 /* 0x408eb0 tile_load_all (port: binds tile sets 1-31 and builds the remap
  * tables from the palette) and the main view's MapView / planes over
  * g_state. False if the tile sets can't be loaded. */
-bool shell_view_init(const uint8_t *rgbx);
+bool shell_view_init(const GfxPalEntry *rgbx);
 void shell_view_shutdown(void);
 /* Points the planes at g_state's grids again (after a load or new game)
  * and copies the rotation and the view flags. */

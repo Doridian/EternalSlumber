@@ -1028,7 +1028,7 @@ int main(int argc, char **argv)
     size_t plen = 0;
     uint8_t *praw = load_resource(33, &plen);
     gfx_palette_init();
-    uint8_t *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
+    GfxPalEntry *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
     if (!rgbx) {
         fprintf(stderr, "no palette resource 33\n");
         return 1;
@@ -1040,7 +1040,7 @@ int main(int argc, char **argv)
             printf("  cycle %2d: colours %3u-%3u, speed %u\n", c, rec[6], rec[7], rec[2]);
     }
     for (int i = 0; i < 256; i++)
-        g_png_pal[i * 3] = rgbx[i * 4], g_png_pal[i * 3 + 1] = rgbx[i * 4 + 1], g_png_pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        g_png_pal[i * 3] = rgbx[i].r, g_png_pal[i * 3 + 1] = rgbx[i].g, g_png_pal[i * 3 + 2] = rgbx[i].b;
     g_png_pal[BG * 3] = 255, g_png_pal[BG * 3 + 1] = 0, g_png_pal[BG * 3 + 2] = 255;
     tile_draw_init(1);
     tile_draw_build_tables(rgbx);

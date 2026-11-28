@@ -74,7 +74,7 @@ ShellHooks shell_hooks;
 
 static WmWindow *g_menu_items[MENU_IDS]; /* 0x646560 */
 static char g_pending_load[1024];        /* 0x65006c (a slot number in the original) */
-static uint8_t *g_palette;               /* 0x638658: the game palette (resource 0x21) */
+static GfxPalEntry *g_palette;           /* 0x638658: the game palette (resource 0x21) */
 static PlatCursor *g_prev_cursor;        /* 0x6464bc */
 static PlatCursor *g_busy_saved;         /* 0x4f301c */
 static unsigned g_last_speed = MENU_SPEED_SLOW; /* 0x650070 */

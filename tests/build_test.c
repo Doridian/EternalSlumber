@@ -508,14 +508,14 @@ static void render_world(const char *out)
     size_t plen = 0;
     uint8_t *praw = load_resource(33, &plen);
     gfx_palette_init();
-    uint8_t *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
+    GfxPalEntry *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
     if (!rgbx) {
         CHECK(0, "no palette resource");
         free(praw);
         return;
     }
     for (int i = 0; i < 256; i++)
-        g_pal[i * 3] = rgbx[i * 4], g_pal[i * 3 + 1] = rgbx[i * 4 + 1], g_pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        g_pal[i * 3] = rgbx[i].r, g_pal[i * 3 + 1] = rgbx[i].g, g_pal[i * 3 + 2] = rgbx[i].b;
     tile_draw_init(1);
     tile_draw_build_tables(rgbx);
     for (int id = 1; id <= 31; id++) {

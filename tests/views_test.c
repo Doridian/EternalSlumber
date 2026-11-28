@@ -106,10 +106,11 @@ static void write_png(const char *name, const GfxSurface *s)
         g_failures++;
         return;
     }
-    uint8_t rgbx[1024], pal[768];
+    GfxPalEntry rgbx[256];
+    uint8_t pal[768];
     gfx_palette_get(rgbx, 0, 256);
     for (int i = 0; i < 256; i++)
-        pal[i * 3] = rgbx[i * 4], pal[i * 3 + 1] = rgbx[i * 4 + 1], pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        pal[i * 3] = rgbx[i].r, pal[i * 3 + 1] = rgbx[i].g, pal[i * 3 + 2] = rgbx[i].b;
     static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
     fwrite(sig, 1, 8, f);
     int w = s->width, h = s->height;
@@ -217,7 +218,7 @@ static uint8_t wpx(const WmWindow *w, int x, int y)
 
 /* ---- the main view, as the shell (WP7) will own it (views_test_gfx.c) --- */
 
-void vt_gfx_init(const uint8_t *rgbx);
+void vt_gfx_init(const GfxPalEntry *rgbx);
 void vt_gfx_free(void);
 struct MapView *vt_gfx_setup(uint32_t *cells[4], uint8_t *objmap[4], int w, int h);
 void vt_gfx_select_plane(int plane);
@@ -636,7 +637,7 @@ int main(int argc, char **argv)
     gfx_font_load(501);
     size_t plen = 0;
     uint8_t *raw = read_resource(33, &plen);
-    uint8_t *rgbx = raw ? gfx_palette_load_resource(raw, plen) : NULL;
+    GfxPalEntry *rgbx = raw ? gfx_palette_load_resource(raw, plen) : NULL;
     free(raw);
     CHECK(rgbx != NULL);
     if (!rgbx)

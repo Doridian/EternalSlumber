@@ -356,7 +356,7 @@ static uint32_t rd32(const uint8_t *p)
 
 /* 0x4ce09f. Reads the headers, the color table, then the rows bottom-up
  * straight after it (bfOffBits is not used). */
-GfxSurface *gfx_load_bmp_resource(uint32_t id, uint8_t **palette)
+GfxSurface *gfx_load_bmp_resource(uint32_t id, GfxPalEntry **palette)
 {
     PlatFile *f = rc_open_resource(id);
     if (!f) {
@@ -379,14 +379,11 @@ GfxSurface *gfx_load_bmp_resource(uint32_t id, uint8_t **palette)
     if (colors == 0 || colors > 256)
         colors = 256;
     if (palette) {
-        uint8_t *pal = calloc(256, 4);
+        GfxPalEntry *pal = calloc(256, sizeof *pal);
         for (uint32_t i = 0; pal && i < colors; i++) {
-            uint8_t q[4] = {0};
+            uint8_t q[4] = {0}; /* RGBQUAD: B, G, R, reserved */
             plat_file_read(f, q, 4, 1);
-            pal[i * 4] = q[2];
-            pal[i * 4 + 1] = q[1];
-            pal[i * 4 + 2] = q[0];
-            pal[i * 4 + 3] = q[3];
+            pal[i] = (GfxPalEntry){q[2], q[1], q[0], q[3]};
         }
         *palette = pal;
     } else {

@@ -101,7 +101,7 @@ static void chunk(FILE *f, const char *type, const uint8_t *data, size_t len)
 }
 
 /* Indexed 8-bit PNG; pal is 256 R,G,B,x entries. */
-static int write_png(const char *path, const uint8_t *pix, int w, int h, int pitch, const uint8_t *pal)
+static int write_png(const char *path, const uint8_t *pix, int w, int h, int pitch, const GfxPalEntry *pal)
 {
     FILE *f = fopen(path, "wb");
     if (!f)
@@ -115,7 +115,7 @@ static int write_png(const char *path, const uint8_t *pix, int w, int h, int pit
     chunk(f, "IHDR", ihdr, 13);
     uint8_t plte[768];
     for (int i = 0; i < 256; i++)
-        plte[i * 3] = pal[i * 4], plte[i * 3 + 1] = pal[i * 4 + 1], plte[i * 3 + 2] = pal[i * 4 + 2];
+        plte[i * 3] = pal[i].r, plte[i * 3 + 1] = pal[i].g, plte[i * 3 + 2] = pal[i].b;
     chunk(f, "PLTE", plte, 768);
 
     size_t raw_len = (size_t)(w + 1) * (size_t)h;
@@ -156,7 +156,7 @@ static void shot(const char *name)
     char path[1024];
     snprintf(path, sizeof path, "%s/news_%s.png", g_out, name);
     const GfxSurface *scr = gfx_screen();
-    uint8_t pal[256 * 4];
+    GfxPalEntry pal[256];
     gfx_palette_get(pal, 0, 256);
     CHECK(write_png(path, scr->pixels, scr->width, scr->height, scr->stride, pal) == 0);
     printf("wrote %s\n", path);
@@ -239,14 +239,14 @@ static void paint_main(int x, int y, int w, int h)
     g_paint_main_calls++;
 }
 
-static uint8_t g_game_pal[256 * 4];
+static GfxPalEntry g_game_pal[256];
 
 static bool game_palette_on(void)
 {
-    uint8_t now[256 * 4];
+    GfxPalEntry now[256];
     gfx_palette_get(now, 0, 256);
     for (int i = GFX_PAL_FIRST; i <= GFX_PAL_LAST; i++)
-        if (memcmp(now + i * 4, g_game_pal + i * 4, 3) != 0)
+        if ((now[i].r != g_game_pal[i].r || now[i].g != g_game_pal[i].g || now[i].b != g_game_pal[i].b))
             return false;
     return true;
 }
@@ -294,7 +294,7 @@ int main(int argc, char **argv)
     gfx_font_load(501);
     long len = 0;
     uint8_t *raw = read_resource(33, &len);
-    uint8_t *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
+    GfxPalEntry *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
     free(raw);
     CHECK(pal != NULL);
     if (!pal)

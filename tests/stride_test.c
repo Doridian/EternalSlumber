@@ -38,9 +38,9 @@ int main(void)
         failures++;
     }
     /* a gray ramp palette so the readback can tell indexes apart */
-    uint8_t pal[1024];
+    GfxPalEntry pal[256];
     for (int i = 0; i < 256; i++)
-        pal[i * 4] = pal[i * 4 + 1] = pal[i * 4 + 2] = (uint8_t)i, pal[i * 4 + 3] = 0;
+        pal[i].r = pal[i].g = pal[i].b = (uint8_t)i, pal[i].flags = 0;
     gfx_palette_set(pal, 0, 256);
     GfxSurface *src = gfx_surface_create(W, H);
     for (int y = 0; y < H; y++)

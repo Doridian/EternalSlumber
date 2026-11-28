@@ -21,6 +21,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "gfx/palette.h"
+
 /* The original's 20-byte surface: width, height, stride (width rounded up
  * to 4), bits, HBITMAP. Rows are top-down. */
 typedef struct GfxSurface {
@@ -112,6 +114,6 @@ void gfx_repaint(void);
  * surface. If palette is non-NULL, *palette gets a malloc'd 256-entry R,G,B,x
  * table (the caller frees it). NULL if the resource is missing or not 8-bit
  * (fatal errors in the original). */
-GfxSurface *gfx_load_bmp_resource(uint32_t id, uint8_t **palette);
+GfxSurface *gfx_load_bmp_resource(uint32_t id, GfxPalEntry **palette);
 
 #endif
