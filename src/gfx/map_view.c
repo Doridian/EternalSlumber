@@ -111,15 +111,17 @@ void map_view_screen_to_cell(const MapView *v, int sx, int sy, int *mx, int *my)
 }
 
 /* 0x4ebc33 */
-void map_view_cell_rect(const MapView *v, int mx, int my, int w, int h, int32_t out[4])
+MapCellRect map_view_cell_rect(const MapView *v, int mx, int my, int w, int h)
 {
     uint8_t hw = (uint8_t)mapview_half_w(v), hh = (uint8_t)mapview_half_h(v);
     int i, j;
     map_view_to_logical(v, mx, my, &i, &j);
-    out[0] = (v->height + i - j) * hw + v->origin_x - hw;
-    out[2] = (j + i - v->magnify) * hh + v->origin_y;
-    out[1] = (h + w) * hw;
-    out[3] = (v->magnify + h + w) * hh;
+    MapCellRect r;
+    r.left = (v->height + i - j) * hw + v->origin_x - hw;
+    r.top = (j + i - v->magnify) * hh + v->origin_y;
+    r.width = (h + w) * hw;
+    r.height = (v->magnify + h + w) * hh;
+    return r;
 }
 
 /* 0x4ebbca */
@@ -271,7 +273,7 @@ void map_view_draw(GfxSurface *dst, MapView *v, const GfxRect *bounds)
 
     int hw = mapview_half_w(v), hh = mapview_half_h(v);
     v->origin_x -= hw;
-    int32_t save[4] = {v->clip_x, v->clip_y, v->clip_w, v->clip_h};
+    int32_t save_x = v->clip_x, save_y = v->clip_y, save_w = v->clip_w, save_h = v->clip_h;
     if (!clamp_clip(v, bounds)) {
         v->origin_x += hw; /* quirk: the clamped clip stays */
         return;
@@ -334,10 +336,10 @@ void map_view_draw(GfxSurface *dst, MapView *v, const GfxRect *bounds)
                 markers = true;
         }
     }
-    v->clip_x = save[0];
-    v->clip_y = save[1];
-    v->clip_w = save[2];
-    v->clip_h = save[3];
+    v->clip_x = save_x;
+    v->clip_y = save_y;
+    v->clip_w = save_w;
+    v->clip_h = save_h;
     v->origin_x += hw;
     if (markers)
         map_view_draw_markers(dst, v, bounds);
@@ -351,7 +353,7 @@ void map_view_draw_markers(GfxSurface *dst, MapView *v, const GfxRect *bounds)
         return;
     int hw = mapview_half_w(v);
     v->origin_x -= hw;
-    int32_t save[4] = {v->clip_x, v->clip_y, v->clip_w, v->clip_h};
+    int32_t save_x = v->clip_x, save_y = v->clip_y, save_w = v->clip_w, save_h = v->clip_h;
     if (clamp_clip(v, bounds)) {
         Span sp;
         span_init(v, &sp, true);
@@ -372,10 +374,10 @@ void map_view_draw_markers(GfxSurface *dst, MapView *v, const GfxRect *bounds)
     }
     /* quirk: the original restores the clip only partly (x/y/w/h are kept
      * clamped); harmless, so all of it is restored here */
-    v->clip_x = save[0];
-    v->clip_y = save[1];
-    v->clip_w = save[2];
-    v->clip_h = save[3];
+    v->clip_x = save_x;
+    v->clip_y = save_y;
+    v->clip_w = save_w;
+    v->clip_h = save_h;
     v->origin_x += hw;
 }
 
@@ -388,15 +390,14 @@ void map_view_draw_marker(GfxSurface *dst, const MapView *v, int mx, int my)
     dst = gfx_target(dst);
     if (!dst)
         return;
-    int32_t r[4];
-    map_view_cell_rect(v, mx, my, 1, 1, r);
+    MapCellRect r = map_view_cell_rect(v, mx, my, 1, 1);
     uint8_t color;
     if (mx < 0x31 || my < 0x31 || mx > 0x32 || my > 0x32)
         color = (uint8_t)((my * 2 + mx) % 5 - 0x30);
     else
         color = (uint8_t)((my * 2 + mx) % 6 - 0x2b);
     int hh = mapview_half_h(v) & 0xff;
-    int left = r[0], w = r[1], top = r[2], h = r[3] - v->magnify * hh;
+    int left = r.left, w = r.width, top = r.top, h = r.height - v->magnify * hh;
     if (!(w + left > 0 && top + h > 0 && left < dst->width && top < dst->height))
         return;
     int xs = left + (w >> 1) - 1, y = top;
@@ -474,7 +475,7 @@ void map_view_hilite_pass(GfxSurface *dst, MapView *v, const GfxRect *bounds, bo
     dst = gfx_target(dst);
     if (!dst || !v->cells || v->clip_w == 0 || v->clip_h == 0)
         return;
-    int32_t save[4] = {v->clip_x, v->clip_y, v->clip_w, v->clip_h};
+    int32_t save_x = v->clip_x, save_y = v->clip_y, save_w = v->clip_w, save_h = v->clip_h;
     /* unlike the map pass, origin_x isn't shifted here */
     if (clamp_clip(v, bounds)) {
         Span sp;
@@ -488,10 +489,10 @@ void map_view_hilite_pass(GfxSurface *dst, MapView *v, const GfxRect *bounds, bo
                     map_view_hilite_area(dst, v, bounds, i, j, 1, 1, on);
         }
     }
-    v->clip_x = save[0];
-    v->clip_y = save[1];
-    v->clip_w = save[2];
-    v->clip_h = save[3];
+    v->clip_x = save_x;
+    v->clip_y = save_y;
+    v->clip_w = save_w;
+    v->clip_h = save_h;
 }
 
 /* --- planes ----------------------------------------------------------------- */
@@ -543,10 +544,9 @@ GfxRect map_view_redraw_cells(GfxSurface *dst, MapView *v, MapPlanes *p, const G
     } else if (v->dir_y < 1) {
         my += h - 1;
     }
-    int32_t r[4];
-    map_view_cell_rect(v, mx, my, w, h, r);
+    MapCellRect r = map_view_cell_rect(v, mx, my, w, h);
     int ex = (extra >> v->zoom) << v->magnify;
-    int x0 = r[0] - r[1], y0 = r[2] - ex, rw = r[1] * 2, rh = ex * 2 + r[3];
+    int x0 = r.left - r.width, y0 = r.top - ex, rw = r.width * 2, rh = ex * 2 + r.height;
     if (!(rw + x0 > 0 && rh + y0 > 0 && x0 < dst->width && y0 < dst->height))
         return none;
     if (x0 < 1)

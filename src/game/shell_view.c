@@ -293,10 +293,9 @@ void shell_view_redraw_cells(int mx, int my, int w, int h, int extra)
     } else if (g_map_view.dir_y < 1) {
         ay += h - 1;
     }
-    int32_t r[4];
-    map_view_cell_rect(&g_map_view, ax, ay, w, h, r);
+    MapCellRect r = map_view_cell_rect(&g_map_view, ax, ay, w, h);
     int ex = zs(extra);
-    int x0 = r[0] - r[1], y0 = r[2] - ex, rw = r[1] * 2, rh = ex * 2 + r[3];
+    int x0 = r.left - r.width, y0 = r.top - ex, rw = r.width * 2, rh = ex * 2 + r.height;
     GfxRect area = {x0, x0 + rw - 1, y0, y0 + rh - 1};
     if (!gfx_rect_intersect(&area, &m->client) || area.right < area.left || area.bottom < area.top)
         return;
