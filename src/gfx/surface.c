@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "formats/bmp8.h"
 #include "game/resource.h"
 #include "gfx/mouse.h"
 #include "gfx/palette.h"
@@ -349,11 +350,6 @@ void gfx_repaint(void)
     gfx_invalidate(NULL);
 }
 
-static uint32_t rd32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-
 /* 0x4ce09f. Reads the headers, the color table, then the rows bottom-up
  * straight after it (bfOffBits is not used). */
 GfxSurface *gfx_load_bmp_resource(uint32_t id, GfxPalEntry **palette)
@@ -363,19 +359,23 @@ GfxSurface *gfx_load_bmp_resource(uint32_t id, GfxPalEntry **palette)
         fprintf(stderr, "HILEVEL ERROR RcLoadBMPResource: Unable to open resource ID %u\n", (unsigned)id);
         return NULL;
     }
-    uint8_t fh[14], ih[40];
-    if (plat_file_read(f, fh, 14, 1) != 1 || fh[0] != 'B' || fh[1] != 'M') {
+    uint8_t fbuf[BMP_FILE_HEADER_SIZE], ibuf[BMP_INFO_HEADER_SIZE];
+    if (plat_file_read(f, fbuf, sizeof fbuf, 1) != 1 || bmp_read_file_header(fbuf).magic[0] != 'B' ||
+        bmp_read_file_header(fbuf).magic[1] != 'M') {
         plat_file_close(f);
         fprintf(stderr, "HILEVEL ERROR RcLoadBMPResource: Resource ID %u is not a BMP file\n", (unsigned)id);
         return NULL;
     }
-    if (plat_file_read(f, ih, 40, 1) != 1 || (ih[14] | ih[15] << 8) != 8) {
+    BmpInfoHeader ih = {0};
+    if (plat_file_read(f, ibuf, sizeof ibuf, 1) == 1)
+        ih = bmp_read_info_header(ibuf);
+    if (ih.bit_count != 8) {
         plat_file_close(f);
         fprintf(stderr, "HILEVEL ERROR RcLoadBMPResource: Bitmap is not a 256 color image\n");
         return NULL;
     }
-    int32_t width = (int32_t)rd32(ih + 4), height = (int32_t)rd32(ih + 8);
-    uint32_t colors = rd32(ih + 32);
+    int32_t width = ih.width, height = ih.height;
+    uint32_t colors = ih.colors;
     if (colors == 0 || colors > 256)
         colors = 256;
     if (palette) {

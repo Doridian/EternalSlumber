@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "formats/bmp8.h"
 #include "gfx/exe_res.h"
 
 typedef struct {
@@ -163,10 +164,6 @@ void gfx_mouse_get_screen_pos(int *x, int *y)
 /* --- cursors -------------------------------------------------------------- */
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
-static uint32_t rd32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
 
 /* Decodes the image of an RT_CURSOR or RT_ICON resource to w * h RGBA
  * (malloc'd): BITMAPINFOHEADER with doubled height, color table, XOR bitmap,
@@ -175,17 +172,18 @@ static uint32_t rd32(const uint8_t *p)
 static uint8_t *decode_dib(const uint8_t *bih, uint32_t len, int *out_w, int *out_h)
 {
     const uint8_t *d = bih;
-    if (len < 40)
+    if (len < BMP_INFO_HEADER_SIZE)
         return NULL;
-    int32_t w = (int32_t)rd32(bih + 4), h = (int32_t)rd32(bih + 8) / 2;
-    unsigned bpp = rd16(bih + 14);
-    uint32_t ncol = rd32(bih + 32);
+    BmpInfoHeader ih = bmp_read_info_header(bih);
+    int32_t w = ih.width, h = ih.height / 2;
+    unsigned bpp = ih.bit_count;
+    uint32_t ncol = ih.colors;
     if (w <= 0 || h <= 0 || w > 256 || h > 256 || (bpp != 1 && bpp != 4 && bpp != 8))
         return NULL;
     if (ncol == 0)
         ncol = 1u << bpp;
     uint32_t xor_stride = ((uint32_t)w * bpp + 31) / 32 * 4, and_stride = ((uint32_t)w + 31) / 32 * 4;
-    const uint8_t *pal = bih + rd32(bih);
+    const uint8_t *pal = bih + ih.size;
     const uint8_t *xorb = pal + ncol * 4, *andb = xorb + xor_stride * (uint32_t)h;
     if ((size_t)(andb + and_stride * (uint32_t)h - d) > len)
         return NULL;
