@@ -406,14 +406,13 @@ static int bar(int y, int w, int h, uint32_t cap, uint32_t val, uint8_t bg, uint
     return len + x0;
 }
 
-/* 0x46c765: the population bars of a Fate Structure (the original labels
- * the temporary count "Perm Pop" and the permanent one "Temp Pop") */
+/* 0x46c765: the population bars of a Fate Structure */
 static void population(unsigned index, int x, int y)
 {
     if (!g_win)
         return;
     char buf[64], num[FMT_NUM_LEN];
-    uint32_t temp = realm_building_temp(x, y), perm = realm_building_perm(x, y);
+    uint32_t perm = realm_building_perm(x, y), temp = realm_building_temp(x, y);
     int n = (uint8_t)structure_size(x, y);
     font_colors(0x13, 0x13);
     gfx_font_select(FONT);
@@ -433,7 +432,7 @@ static void population(unsigned index, int x, int y)
         k = 7;
     int w = n == 1 ? 0xe : n == 2 ? 3 : 2;
     if (index < 0x5b) {
-        end = bar(0x9c, 0xcd, 0x10, cap, temp, BG, k_dark[k], 0x15);
+        end = bar(0x9c, 0xcd, 0x10, cap, perm, BG, k_dark[k], 0x15);
         fill(0x15, 0xc2, 0xe, 10, k_dark[k]);
         fill(0x15, 0xb2, 0xe, 5, k_dark[k]);
     } else {
@@ -448,7 +447,7 @@ static void population(unsigned index, int x, int y)
                     end = last;
                     continue;
                 }
-                end = bar(0x9c, 0xcd, 0x10, cap, sim_temp((int)bx, by), first ? BG : 0, k_dark[kk & 7], end);
+                end = bar(0x9c, 0xcd, 0x10, cap, sim_perm((int)bx, by), first ? BG : 0, k_dark[kk & 7], end);
                 first = false;
                 last = end;
                 fill(i * w + 0x15, 0xc2, w, 10, k_dark[kk & 7]);
@@ -456,10 +455,10 @@ static void population(unsigned index, int x, int y)
                 i++;
             }
     }
-    snprintf(buf, sizeof buf, "Perm Pop: %s SOULs" /* 0x6622f4 */, fmt_thousands(num, temp));
+    snprintf(buf, sizeof buf, "Perm Pop: %s SOULs" /* 0x6622f4 */, fmt_thousands(num, perm));
     gfx_font_draw_text(g_win->surface, 0x2e, 0xc3, NULL, NULL, buf, 0);
     if (index < 0x5b) {
-        bar(0x9c, 0xcd, 0x10, cap, perm, 0, k_light[k], end);
+        bar(0x9c, 0xcd, 0x10, cap, temp, 0, k_light[k], end);
         fill(0x15, 0xd2, 0xe, 10, k_light[k]);
         fill(0x15, 0xb7, 0xe, 5, k_light[k]);
     } else {
@@ -471,13 +470,13 @@ static void population(unsigned index, int x, int y)
                 unsigned kk = sim_zone_kind((int)bx, by);
                 if (kk == 7)
                     continue;
-                end = bar(0x9c, 0xcd, 0x10, cap, sim_perm((int)bx, by), 0, k_light[kk & 7], end);
+                end = bar(0x9c, 0xcd, 0x10, cap, sim_temp((int)bx, by), 0, k_light[kk & 7], end);
                 fill(i * w + 0x15, 0xd2, w, 10, k_light[kk & 7]);
                 fill(i * w + 0x15, 0xb7, w, 5, k_light[kk & 7]);
                 i++;
             }
     }
-    snprintf(buf, sizeof buf, "Temp Pop: %s SOULs" /* 0x662308 */, fmt_thousands(num, perm));
+    snprintf(buf, sizeof buf, "Temp Pop: %s SOULs" /* 0x662308 */, fmt_thousands(num, temp));
     gfx_font_draw_text(g_win->surface, 0x2e, 0xd3, NULL, NULL, buf, 0);
 }
 
@@ -493,7 +492,7 @@ static void focus_labels(void)
     fill(0xc5, 0x86, 0x1b, 9, 0x47);
     font_colors(0x1a, 0x1a);
     gfx_font_select(FONT);
-    unsigned p = (unsigned)s->zone.temp_focus * 100 / 0xff;
+    unsigned p = (unsigned)s->zone.perm_focus * 100 / 0xff;
     snprintf(buf, sizeof buf, "%d%%" /* 0x6623a4 */, (int)p);
     gfx_font_draw_text(g_win->surface, 0x1a, 0x87, NULL, NULL, buf, 0);
     snprintf(buf, sizeof buf, "%d%%" /* 0x6623ac */, (int)(100 - p));
@@ -534,7 +533,7 @@ static void knob1(int x, int y)
 /* 0x46e334 */
 static void knob1_place(void)
 {
-    int v = (int)mul_div_clamp(cell_sim()->zone.perm_focus, 0xff, 99) + 0x40;
+    int v = (int)mul_div_clamp(cell_sim()->zone.temp_focus, 0xff, 99) + 0x40;
     if (v > 0xa2)
         v = 0xa3;
     if (v < 0x41)
@@ -554,8 +553,8 @@ static void fund_slide(int x)
         v = 0x4a;
     int prev = select_cell_plane();
     SimCell *s = cell_sim();
-    s->zone.perm_focus = v - 0x4a < 1 ? 1 : (uint8_t)mul_div_clamp((uint32_t)(v - 0x4a), 99, 0xff);
-    s->zone.temp_focus = (uint8_t)-s->zone.perm_focus;
+    s->zone.temp_focus = v - 0x4a < 1 ? 1 : (uint8_t)mul_div_clamp((uint32_t)(v - 0x4a), 99, 0xff);
+    s->zone.perm_focus = (uint8_t)-s->zone.temp_focus;
     x -= 10;
     if (x > 0xa2)
         x = 0xa3;

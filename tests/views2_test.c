@@ -432,10 +432,10 @@ static void test_microview_zone(const char *stem, int plane)
     CHECK(click_button(mv, MICROVIEW_CHANGE));
     CHECK(microview_state().page == MICROVIEW_CHANGE);
     unsigned index = microview_state().index;
-    uint32_t cap = g_world.tile_info[index].cost, temp = realm_building_temp(x, y), perm = realm_building_perm(x, y);
+    uint32_t cap = g_world.tile_info[index].cost, perm = realm_building_perm(x, y), temp = realm_building_temp(x, y);
     if (index < 0x5b && cap) {
         unsigned k = index / 13 > 6 ? 7 : index / 13;
-        int l1 = (int)mul_div_clamp(temp, cap, 0xcd), l2 = (int)mul_div_clamp(perm, cap, 0xcd);
+        int l1 = (int)mul_div_clamp(perm, cap, 0xcd), l2 = (int)mul_div_clamp(temp, cap, 0xcd);
         if (l1 > 0xcd)
             l1 = 0xcd;
         int bad = 0;
@@ -443,21 +443,21 @@ static void test_microview_zone(const char *stem, int plane)
             bad += wpx(mv, 0x15 + i, 0xa4) != k_dark[k];
         for (int i = 0; i < l2 && l1 + i < 0xcd; i++)
             bad += wpx(mv, 0x15 + l1 + i, 0xa4) != k_light[k];
-        printf("  microview %s (%d,%d): %u temp + %u perm of %u: bars %d + %d px, %d wrong\n", rn, x, y, temp, perm,
+        printf("  microview %s (%d,%d): %u perm + %u temp of %u: bars %d + %d px, %d wrong\n", rn, x, y, perm, temp,
                cap, l1, l2, bad);
         CHECK(bad == 0);
     }
     SimCell *s = sim_cell(x, y);
-    int kx = (int)mul_div_clamp(s->zone.perm_focus, 0xff, 99) + 0x40;
+    int kx = (int)mul_div_clamp(s->zone.temp_focus, 0xff, 99) + 0x40;
     kx = kx > 0xa2 ? 0xa3 : kx < 0x41 ? 0x40 : kx;
     CHECK(microview_slider_x() == kx + 10);
     snprintf(what, sizeof what, "micro_change_%s", rn);
     png_win(stem, what, mv);
-    /* drag the funding slider: perm_focus = (x - 0x4a) * 0xff / 99, temp_focus = -that */
-    uint8_t f10 = s->zone.perm_focus, f0f = s->zone.temp_focus, fe = s->zone.lock;
+    /* drag the funding slider: temp_focus = (x - 0x4a) * 0xff / 99, perm_focus = -that */
+    uint8_t f10 = s->zone.temp_focus, f0f = s->zone.perm_focus, fe = s->zone.lock;
     drag_local(mv, 0x60, 0x6a, 0x90, 0x6a);
     uint8_t want = (uint8_t)mul_div_clamp(0x90 - 0x4a, 99, 0xff);
-    CHECK(s->zone.perm_focus == want && s->zone.temp_focus == (uint8_t)-want);
+    CHECK(s->zone.temp_focus == want && s->zone.perm_focus == (uint8_t)-want);
     CHECK(microview_slider_x() == 0x90 - 10 + 10);
     CHECK(g_paused == 0);
     /* the lock toggles SIM_ZONE_LOCKED */
@@ -465,7 +465,7 @@ static void test_microview_zone(const char *stem, int plane)
     CHECK((s->zone.lock & SIM_ZONE_LOCKED) != (fe & SIM_ZONE_LOCKED));
     CHECK(click_button(mv, MICROVIEW_LOCK));
     CHECK(s->zone.lock == fe);
-    s->zone.perm_focus = f10, s->zone.temp_focus = f0f;
+    s->zone.temp_focus = f10, s->zone.perm_focus = f0f;
     microview_refresh();
     CHECK(click_button(mv, MICROVIEW_PICTURE));
 }
@@ -603,9 +603,9 @@ static void test_macro(const char *stem)
             cell_tileset(x, y) == 14 && (cell_index(x, y) / 13 > 7 ? 7u : cell_index(x, y) / 13) == (unsigned)kind;
         if (hit) {
             changed++;
-            bad += s->zone.perm_focus != focus || s->zone.temp_focus != (uint8_t)~focus ||
+            bad += s->zone.temp_focus != focus || s->zone.perm_focus != (uint8_t)~focus ||
                    s->zone.lock != (o->zone.lock | SIM_ZONE_LOCKED);
-            s->zone.perm_focus = o->zone.perm_focus, s->zone.temp_focus = o->zone.temp_focus;
+            s->zone.temp_focus = o->zone.temp_focus, s->zone.perm_focus = o->zone.perm_focus;
             s->zone.lock = o->zone.lock;
         }
     }
@@ -650,7 +650,7 @@ static void test_soulview(const char *stem)
     int status = count_px(w, SOULVIEW_STATUS_LEFT, SOULVIEW_STATUS_RIGHT, SOULVIEW_STATUS_TOP, SOULVIEW_STATUS_BOTTOM,
                           0x1a, true);
     printf("  soulview: following %s at (%d,%d), belief %u, %s, face %d px, status %d px\n", name, x, y, t->belief,
-           t->temporary ? "temporary" : "permanent", face, status);
+           t->permanent ? "permanent" : "temporary", face, status);
     CHECK(face > 1000 && status > 50);
     png_win(stem, "soul_picture", w);
     /* the story */

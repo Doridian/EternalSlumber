@@ -11,9 +11,9 @@
  *   the groups grow by exactly what was sent on (the two differ where the
  *   original's shares exceed a cell's SOULs; reported, not an error);
  * - arrivals: SOULs added to groups == SOULs the Gates counted in, and
- *   == what the siphons let go;
+ *   == what the Limbos let go;
  * - flow: every SOUL a group carried is accounted for (zones, training,
- *   Gates, Karma stations, Omnibolges, siphons, lost), new residents ==
+ *   Gates, Karma stations, Omnibolges, Limbos, lost), new residents ==
  *   population growth, and no road cell refers to a live group afterwards;
  * - resuming: the flow run with a budget of one group per call ends in the
  *   same state (byte for byte, through the ALSV writer) as one call;
@@ -44,12 +44,12 @@ static int g_failures;
 
 static const char *realm_name(int pl) { return pl == GS_PLANE_HELL ? "Hell" : "Heaven"; }
 
-/* Sum of permanent / temporary SOULs over zone building cells (sets 14/15
+/* Sum of temporary / permanent SOULs over zone building cells (sets 14/15
  * and their set-0 parts), as tests/world_test does. */
-static void zone_sums(int pl, uint64_t *perm, uint64_t *temp)
+static void zone_sums(int pl, uint64_t *temp, uint64_t *perm)
 {
     const MapPlaneState *p = &g_state.plane[pl];
-    *perm = *temp = 0;
+    *temp = *perm = 0;
     for (int y = 0; y < 100; y++)
         for (int x = 0; x < 100; x++) {
             uint32_t c = p->cells[y * 100 + x];
@@ -62,8 +62,8 @@ static void zone_sums(int pl, uint64_t *perm, uint64_t *temp)
                 set = p->cells[oy * 100 + ox] >> 27;
             }
             if (set == 14 || set == 15) {
-                *perm += s->zone.perm;
                 *temp += s->zone.temp;
+                *perm += s->zone.perm;
             }
         }
 }
@@ -92,8 +92,8 @@ static int live_road_groups(int pl)
 
 typedef struct Snap {
     uint32_t pop[4];
-    uint64_t perm[4], temp[4];
-    uint32_t gperm, gtemp; /* souls_perm / souls_temp */
+    uint64_t temp[4], perm[4];
+    uint32_t gtemp, gperm; /* souls_temp / souls_perm */
     uint64_t groups;
 } Snap;
 
@@ -101,10 +101,10 @@ static void snap(Snap *s)
 {
     for (int pl = GS_PLANE_HELL; pl <= GS_PLANE_HEAVEN; pl += 2) {
         s->pop[pl] = g_state.plane[pl].stats.population;
-        zone_sums(pl, &s->perm[pl], &s->temp[pl]);
+        zone_sums(pl, &s->temp[pl], &s->perm[pl]);
     }
-    s->gperm = g_state.souls_perm;
     s->gtemp = g_state.souls_temp;
+    s->gperm = g_state.souls_perm;
     s->groups = group_total();
 }
 
@@ -113,17 +113,17 @@ static int64_t d64(uint64_t a, uint64_t b) { return (int64_t)(a - b); }
 /* population == zone cells, and the deltas of the global totals agree */
 static void check_population(const char *what, const Snap *a, const Snap *b)
 {
-    int64_t dperm = 0, dtemp = 0;
+    int64_t dtemp = 0, dperm = 0;
     for (int pl = GS_PLANE_HELL; pl <= GS_PLANE_HEAVEN; pl += 2) {
-        CHECK(b->pop[pl] == b->perm[pl] + b->temp[pl], "%s: %s population %" PRIu32 " != zone SOULs %" PRIu64, what,
-              realm_name(pl), b->pop[pl], b->perm[pl] + b->temp[pl]);
-        dperm += d64(b->perm[pl], a->perm[pl]);
+        CHECK(b->pop[pl] == b->temp[pl] + b->perm[pl], "%s: %s population %" PRIu32 " != zone SOULs %" PRIu64, what,
+              realm_name(pl), b->pop[pl], b->temp[pl] + b->perm[pl]);
         dtemp += d64(b->temp[pl], a->temp[pl]);
+        dperm += d64(b->perm[pl], a->perm[pl]);
     }
-    CHECK((int64_t)(int32_t)(b->gperm - a->gperm) == dperm, "%s: permanent total moved %" PRId32 ", cells %" PRId64,
-          what, (int32_t)(b->gperm - a->gperm), dperm);
     CHECK((int64_t)(int32_t)(b->gtemp - a->gtemp) == dtemp, "%s: temporary total moved %" PRId32 ", cells %" PRId64,
           what, (int32_t)(b->gtemp - a->gtemp), dtemp);
+    CHECK((int64_t)(int32_t)(b->gperm - a->gperm) == dperm, "%s: permanent total moved %" PRId32 ", cells %" PRId64,
+          what, (int32_t)(b->gperm - a->gperm), dperm);
 }
 
 static void phase_arrivals(int pl)
@@ -141,18 +141,18 @@ static void phase_arrivals(int pl)
           souls_gate_arrived - in0);
     printf("    %-6s gates: %" PRIu32 " SOULs onto the roads\n", realm_name(pl), souls_gate_arrived - in0);
 
-    uint32_t pool0 = r->siphoned;
-    uint32_t left0 = r->n_siphons;
+    uint32_t pool0 = r->in_limbo;
+    uint32_t left0 = r->n_limbos;
     a = b;
-    souls_siphon_release();
+    souls_limbo_release();
     snap(&b);
     check_population("siphon release", &a, &b);
-    /* The pool is cleared when the last siphon is done; otherwise what the
-     * siphons let go is exactly what reached the roads. */
-    if (r->siphoned != 0 || left0 == 0 || pool0 == 0)
-        CHECK(d64(b.groups, a.groups) == (int64_t)(pool0 - r->siphoned),
+    /* The pool is cleared when the last Limbo is done; otherwise what the
+     * Limbos let go is exactly what reached the roads. */
+    if (r->in_limbo != 0 || left0 == 0 || pool0 == 0)
+        CHECK(d64(b.groups, a.groups) == (int64_t)(pool0 - r->in_limbo),
               "%s siphons: groups +%" PRId64 ", pool -%" PRIu32, realm_name(pl), d64(b.groups, a.groups),
-              pool0 - r->siphoned);
+              pool0 - r->in_limbo);
     if (b.groups != a.groups)
         printf("    %-6s siphons: %" PRId64 " SOULs onto the roads\n", realm_name(pl), d64(b.groups, a.groups));
 }
@@ -196,7 +196,7 @@ static void phase_flow(int pl, unsigned budget)
 #define D(f) (s.f - s0.f)
     uint64_t in = D(unpacked) + D(tracked_added);
     uint64_t out = D(walk_zones) + D(walk_training) + D(walk_gates) + D(walk_stations) + D(walk_omnibolges) +
-                   D(walk_siphons) + D(walk_lost) + D(walk_left);
+                   D(walk_limbos) + D(walk_lost) + D(walk_left);
     CHECK(in == out, "%s flow: groups carried %" PRIu64 " SOULs, accounted %" PRIu64, realm_name(pl), in, out);
     int64_t dpop = (int64_t)b.pop[pl] - (int64_t)a.pop[pl];
     CHECK(dpop == (int64_t)D(to_zones), "%s flow: population %+" PRId64 ", new residents %" PRIu64, realm_name(pl),
@@ -207,7 +207,7 @@ static void phase_flow(int pl, unsigned budget)
            "), training %" PRIu64 ", Gates %" PRIu64 ", stations %" PRIu64 ", Omnibolges %" PRIu64 ", siphons %" PRIu64
            ", lost %" PRIu64 " (lost_souls %+" PRId32 "), left %" PRIu64 "\n",
            realm_name(pl), calls, in, D(walk_zones), D(to_zones), D(walk_training), D(walk_gates), D(walk_stations),
-           D(walk_omnibolges), D(walk_siphons), D(walk_lost), (int32_t)(g_state.lost_souls_next - lost0), D(walk_left));
+           D(walk_omnibolges), D(walk_limbos), D(walk_lost), (int32_t)(g_state.lost_souls_next - lost0), D(walk_left));
 #undef D
 }
 

@@ -424,24 +424,24 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         cell_set_strip(ox, oy, 1);
         break;
     case 9: {
-        /* entry i of the original's list is set9[i - 1] */
-        unsigned n = r->n_set9, i = 1;
+        /* entry i of the original's list is ports[i - 1] */
+        unsigned n = r->n_ports, i = 1;
         bool found = false;
         do {
-            if ((int)(int8_t)r->set9[i - 1].x == ox && (int)(int8_t)r->set9[i - 1].y == oy) {
-                r->set9[i - 1] = (CellXY){0xff, 0xff};
+            if ((int)(int8_t)r->ports[i - 1].x == ox && (int)(int8_t)r->ports[i - 1].y == oy) {
+                r->ports[i - 1] = (CellXY){0xff, 0xff};
                 found = true;
             } else {
                 i = (i + 1) & 0xff;
             }
         } while (i <= n && i < 128 && !found);
         if (found) {
-            r->n_set9 = (uint8_t)(n >= 1 ? n - 1 : 0);
+            r->n_ports = (uint8_t)(n >= 1 ? n - 1 : 0);
             if (i < n) {
                 for (unsigned j = i; j < n && j + 1 < 128; j++)
-                    r->set9[j - 1] = r->set9[j];
+                    r->ports[j - 1] = r->ports[j];
                 if (n < 128)
-                    r->set9[n - 1] = (CellXY){0xff, 0xff};
+                    r->ports[n - 1] = (CellXY){0xff, 0xff};
             }
         }
         uint32_t mask = sim_cell(ox, oy - 1)->port_part.water_mask;
@@ -491,18 +491,18 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
     }
     case 13: {
         structure_clear_area(ox, oy, size, flags);
-        int n = (int8_t)r->n_ports, i = 0;
+        int n = (int8_t)r->n_gates, i = 0;
         bool found = false;
         do {
-            if (i < 50 && (int)(int8_t)r->ports[i].x == ox && (int)(int8_t)r->ports[i].y == oy)
+            if (i < 50 && (int)(int8_t)r->gates[i].x == ox && (int)(int8_t)r->gates[i].y == oy)
                 found = true;
             else
                 i++;
         } while (!found && i < n);
         if (found) {
-            r->n_ports--;
-            for (int j = i; j < (int8_t)r->n_ports && j + 1 < 50; j++)
-                r->ports[j] = r->ports[j + 1];
+            r->n_gates--;
+            for (int j = i; j < (int8_t)r->n_gates && j + 1 < 50; j++)
+                r->gates[j] = r->gates[j + 1];
         }
         break;
     }
@@ -577,8 +577,8 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         break;
     case 30:
         structure_clear_area(ox, oy, size, flags);
-        r->n_siphons--;
-        r->siphon_capacity -= SPEC(set30, idx).capacity;
+        r->n_limbos--;
+        r->limbo_capacity -= SPEC(set30, idx).capacity;
         break;
     }
 

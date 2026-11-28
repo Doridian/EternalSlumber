@@ -8,9 +8,9 @@
  *   residents_by_belief  tenet and belief graphs (bit 0-1 HAHA/HOHO/OPRA/
  *                        OCRA, bit 2 RALF, bit 3 SUSA)
  *   banks, n_banks       the ledger's loan payments
- *   zones                the Population Graph: temp + temp2 the first bar
- *                        ("PERMANENT" in its help text), perm + perm2 the
- *                        second, capacity the frame, idle_capacity grey
+ *   zones                the Population Graph: perm + perm2 the dark bar
+ *                        (PERMANENT), temp + temp2 the light one
+ *                        (TEMPORARY), capacity the frame, idle_capacity grey
  *   labor                the Labor Graph and the ledger's wages / roads
  *   facilities           the Structures Graph (FAC_* columns)
  *   avg_quotient         average AQ/DQ
@@ -767,7 +767,7 @@ static int32_t graph_population(int32_t scale)
                 uint8_t z = g_state.rank_kind[k];
                 if (z > 6)
                     z = 6;
-                sum = i32(s->zones.temp2[z] + s->zones.temp[z]);
+                sum = i32(s->zones.perm2[z] + s->zones.perm[z]);
                 if (sum != 0 && scale != 0) {
                     int w = sum / div;
                     if (w + 0x54 > 0x131)
@@ -777,7 +777,7 @@ static int32_t graph_population(int32_t scale)
                         x += w;
                     }
                 }
-                int32_t t = i32(s->zones.perm2[z] + s->zones.perm[z]);
+                int32_t t = i32(s->zones.temp2[z] + s->zones.temp[z]);
                 sum += t;
                 if (t != 0 && scale != 0) {
                     int w = t / div;
@@ -1600,9 +1600,9 @@ static void graph_hover_help(unsigned x, unsigned y)
         }
         int heaven = two ? (row & 1) == 0 : g_realm_on[g_mode][0] != 0;
         const GraphSummary *S = &g_state.summary[heaven ? 0 : 1];
-        uint32_t perm = S->zones.temp[s] + S->zones.temp2[s];
-        uint32_t temp = S->zones.perm[s] + S->zones.perm2[s];
-        uint32_t cap = S->zones.capacity[s], tot = temp + perm, pct;
+        uint32_t perm = S->zones.perm[s] + S->zones.perm2[s];
+        uint32_t temp = S->zones.temp[s] + S->zones.temp2[s];
+        uint32_t cap = S->zones.capacity[s], tot = perm + temp, pct;
         if (cap == 0)
             break;
         if (tot < 10000001)

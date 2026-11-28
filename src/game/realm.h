@@ -6,16 +6,16 @@
  * building growth and replacement, milestones), 0x43e59d-0x43eb7b,
  * 0x445416 (SOUL ageing), 0x445785 (planet SOULs entering), 0x446242
  * (cross-realm worker overflow), 0x446829 / 0x447e8f (ports), 0x42dd50
- * (set-30 siphons). The realm year, money and score are game/economy.h;
+ * (set-30 Limbos). The realm year, money and score are game/economy.h;
  * the scheduler is game/sim.h.
  *
  * Everything works on the current realm (g_world, world_select_plane) like
  * the original. Population lives in the sim cells of zone buildings: +2
- * u32 permanent SOULs, +6 u32 temporary ones, per cell of the footprint
+ * u32 temporary SOULs, +6 u32 permanent ones, per cell of the footprint
  * (docs/game-map.md "State model"). The realm keeps the totals:
- * population (+0x7fec), per zone kind zones.perm[] / zones.temp[]
- * (RealmZoneTotals), and the global souls_perm / souls_temp (all permanent /
- * temporary SOULs).
+ * population (+0x7fec), per zone kind zones.temp[] / zones.perm[]
+ * (RealmZoneTotals), and the global souls_temp / souls_perm (all temporary /
+ * permanent SOULs).
  *
  * Map cell bits used here (docs/map.md): 8-12 vibes + 15 ("vibes", -15..16),
  * bit 1 a building's "not growing" mark, bit 2 CELL_OVERLAY (a building
@@ -62,23 +62,23 @@ void realm_set29_year(void);
 
 /* ---- Population of buildings (0x431ca0-0x43258b) ---------------------------- */
 
-/* 0x431ca0: permanent SOULs of the building covering (x, y) */
-uint32_t realm_building_perm(int x, int y);
-/* 0x431ebf: temporary SOULs of the building covering (x, y) */
+/* 0x431ca0: temporary SOULs of the building covering (x, y) */
 uint32_t realm_building_temp(int x, int y);
+/* 0x431ebf: permanent SOULs of the building covering (x, y) */
+uint32_t realm_building_perm(int x, int y);
 /* 0x4320de */
 uint32_t realm_building_pop(int x, int y);
 /* 0x432112: sim cell +10 (accumulated SOUL-years) per SOUL of the building */
 uint32_t realm_building_years_per_soul(int x, int y);
-/* 0x4324c0 (perm) and 0x43258b (temp): adds n SOULs to the cell and the
+/* 0x4324c0 (temp) and 0x43258b (perm): adds n SOULs to the cell and the
  * realm totals; kind -1 skips the per-kind total. The original's unused 4th
  * argument is kept as `special`. */
-void realm_perm_add(int x, int y, uint32_t n, int special, int kind);
 void realm_temp_add(int x, int y, uint32_t n, int special, int kind);
-/* 0x43217a (perm) and 0x43231d (temp): removes up to n SOULs (clamped to
+void realm_perm_add(int x, int y, uint32_t n, int special, int kind);
+/* 0x43217a (temp) and 0x43231d (perm): removes up to n SOULs (clamped to
  * the realm population and the cell's count). */
-void realm_perm_sub(int x, int y, uint32_t n, int special, int kind);
 void realm_temp_sub(int x, int y, uint32_t n, int special, int kind);
+void realm_perm_sub(int x, int y, uint32_t n, int special, int kind);
 
 /* ---- Karma helpers in this range (0x432656-0x432713, used by WP3) -------- */
 
@@ -100,7 +100,7 @@ void realm_influence(int x, int y, int base, int step, bool inner);
 /* 0x43a81d: recomputes the vibes of the current realm from scratch */
 void realm_vibes_update(void);
 /* 0x43b13a, 0x43b210, 0x43b2a7, 0x43b469: the four parts of a zone
- * building's happiness (SOUL-years per SOUL, vibes, the perm/temp mix
+ * building's happiness (SOUL-years per SOUL, vibes, the temp/perm mix
  * against the building's wish, neighbours); they count unhappy buildings
  * in realm unhappy_mix / unhappy_vibes / unhappy_neighbours. */
 int realm_score_years(int x, int y);
@@ -169,19 +169,19 @@ void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t 
  * lends to the buildings of realm `to` (CELL_BRACKET); keeps the plane. */
 void realm_worker_overflow(int from, int to);
 /* 0x446829: year end, ports move this year's arrivals (+1) to +5 */
-void realm_ports_year(void);
+void realm_gates_year(void);
 /* 0x447e8f: port gates open/close with their traffic (every 500 ms) */
 void realm_ports_animate(void);
-/* 0x42dd50: hands the realm's siphon pool (siphoned) to the set-30 cells */
-void realm_siphons_fill(void);
-/* 0x42dcdf siphon_gauge_fill / 0x42dc42 siphon_gauge_total: the two gauges
- * of the siphon with origin (x, y) and set-30 entry e on the sim grid `sim`
+/* 0x42dd50: hands the realm's Limbo pool (in_limbo) to the set-30 cells */
+void realm_limbos_fill(void);
+/* 0x42dcdf limbo_gauge_fill / 0x42dc42 limbo_gauge_total: the two gauges
+ * of the Limbo with origin (x, y) and set-30 entry e on the sim grid `sim`
  * (the original reads the current realm's): `fill` 246..255 from the
  * year's intake (+5) against the entry's capacity, `total` 1..9 from the
  * store (+9) against 42 x capacity. The map renderer draws them as the
  * set-30 meter (gfx/tile_draw.h TileMeterFn). False if e is past the
  * table (the original reads whatever follows it). */
-bool realm_siphon_gauges(const SimCell *sim, int x, int y, unsigned e, uint8_t *fill, uint8_t *total);
+bool realm_limbo_gauges(const SimCell *sim, int x, int y, unsigned e, uint8_t *fill, uint8_t *total);
 /* The set-30 meter of the map renderer (a gfx/tile_draw.h TileMeterFn;
  * tile_draw 0x4e6a6a calls the two gauges): lo = total, hi = fill, read
  * from the sim cells of the plane the view draws, the way
@@ -190,7 +190,7 @@ bool realm_siphon_gauges(const SimCell *sim, int x, int y, unsigned e, uint8_t *
  * g_world's current realm like the original, other states draw no meter
  * there). */
 struct MapView;
-bool realm_siphon_meter(void *ctx, const struct MapView *v, int x, int y, int index0, uint8_t *lo, uint8_t *hi);
+bool realm_limbo_meter(void *ctx, const struct MapView *v, int x, int y, int index0, uint8_t *lo, uint8_t *hi);
 /* 0x448077: recomputes hist_a[].total as the sum of its buckets */
 void realm_hist_totals(void);
 

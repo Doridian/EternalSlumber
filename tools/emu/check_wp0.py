@@ -39,8 +39,8 @@ CELL_GETTERS = [
 ]
 SIM_GETTERS = [
     (0x43085d, 'shim_sim_zone_kind', 0xff),
-    (0x431b40, 'shim_sim_perm', 0xffffffff),
-    (0x431bd6, 'shim_sim_temp', 0xffffffff),
+    (0x431b40, 'shim_sim_temp', 0xffffffff),
+    (0x431bd6, 'shim_sim_perm', 0xffffffff),
     (0x431c6c, 'shim_sim_pop', 0xffffffff),
     (0x441aa4, 'shim_sim_test_flag_e7', 0xff),
 ]

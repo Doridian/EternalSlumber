@@ -2,7 +2,7 @@
 /*
  * SOUL flow, the zone side (ALIFE.EXE 0x45ebe2-0x4619ef): the area
  * search, SOULs leaving zone buildings (the zone scan), adding SOULs to
- * groups, and the arrivals at Gates and siphons. Overview in game/souls.h.
+ * groups, and the arrivals at Gates and Limbos. Overview in game/souls.h.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -41,21 +41,21 @@ void souls_cursors(uint32_t out[5])
 
 static uint32_t umin(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
-/* realm_perm_sub / realm_temp_sub / soul_group_add for SOULs leaving zone
+/* realm_temp_sub / realm_perm_sub / soul_group_add for SOULs leaving zone
  * buildings, with the port-only bookkeeping (souls_stats). The original's
  * shares are computed from the origin cell and the realm-wide statistics,
  * so the removal (clamped to the cell) can be smaller than what goes on
  * the road. */
-static void leave_perm(int x, int y, uint32_t n, int special, int kind)
-{
-    uint32_t before = realm_cur()->population;
-    realm_perm_sub(x, y, n, special, kind);
-    souls_stats.left_zones += before - realm_cur()->population;
-}
 static void leave_temp(int x, int y, uint32_t n, int special, int kind)
 {
     uint32_t before = realm_cur()->population;
     realm_temp_sub(x, y, n, special, kind);
+    souls_stats.left_zones += before - realm_cur()->population;
+}
+static void leave_perm(int x, int y, uint32_t n, int special, int kind)
+{
+    uint32_t before = realm_cur()->population;
+    realm_perm_sub(x, y, n, special, kind);
     souls_stats.left_zones += before - realm_cur()->population;
 }
 static unsigned leave_to_road(uint32_t n, unsigned cat, int x, int y)
@@ -258,7 +258,7 @@ unsigned souls_reincarnate(uint32_t n, int8_t j, int rx, int ry, uint8_t cx, uin
             }
             r->ledger[c].v[0] += t;
             r->ledger[c].total += t;
-            leave_perm(cx, cy, t, special, kind);
+            leave_temp(cx, cy, t, special, kind);
             last = leave_to_road(t, (unsigned)c, rx, ry);
         }
     } else {
@@ -268,7 +268,7 @@ unsigned souls_reincarnate(uint32_t n, int8_t j, int rx, int ry, uint8_t cx, uin
                 continue;
             r->ledger[i + 7].v[j & 15] += t;
             r->ledger[i + 7].total += t;
-            leave_perm(cx, cy, t, special, kind);
+            leave_temp(cx, cy, t, special, kind);
             last = leave_to_road(t, (unsigned)(i + 7), rx, ry);
         }
     }
@@ -343,7 +343,7 @@ static uint32_t departures(uint8_t rate, uint8_t pct, uint32_t share, uint32_t l
 }
 
 /* 0x45f382: one zone building (origin (x, y)) in the zone scan. Its
- * permanent residents are split over the beliefs j by the realm's mix
+ * temporary residents are split over the beliefs j by the realm's mix
  * (residents_by_belief[j] of the population); of each share, the oldest age buckets
  * v[0] and v[1] are due: v[0] leave in proportion, of v[1] a rate-based
  * part. Leavers go on to the next place (zone_exit_cat) on the nearest
@@ -371,19 +371,19 @@ static void zone_cell_update(uint8_t x, uint8_t y)
     uint8_t rate = sc(x, y)->zone.exit_rate;
     for (int i = 0; i < nk; i++) {
         uint8_t k = kinds[i];
-        uint32_t perm;
-        if (k != 7 && (perm = sc(x, y)->zone.perm) != 0) {
+        uint32_t temp;
+        if (k != 7 && (temp = sc(x, y)->zone.temp) != 0) {
             for (int j = 0; j < 16; j++) {
                 uint32_t w;
                 if (!((j < 8 || j > 11) && (w = r->residents_by_belief[j]) != 0))
                     continue;
                 uint32_t share;
                 if (w == rpop) {
-                    share = perm;
+                    share = temp;
                 } else {
-                    share = mul_div_clamp(w, rpop, perm);
-                    if (perm < share)
-                        share = perm;
+                    share = mul_div_clamp(w, rpop, temp);
+                    if (temp < share)
+                        share = temp;
                 }
                 if (share == 0)
                     continue;
@@ -430,7 +430,7 @@ static void zone_cell_update(uint8_t x, uint8_t y)
                         } else {
                             r->ledger[c & 15].v[j] += moved;
                             r->ledger[c & 15].total += moved;
-                            leave_perm(cx, cy, moved, special, k);
+                            leave_temp(cx, cy, moved, special, k);
                             leave_to_road(moved, (unsigned)(c & 15), rx, ry);
                         }
                     }
@@ -483,7 +483,7 @@ void souls_zone_evict(int x, int y, uint32_t n)
         uint8_t k = kinds[i];
         if (k != 7) {
             for (int pass = 0; pass < 2; pass++) {
-                uint32_t have = pass == 0 ? sc(cx, cy)->zone.temp : sc(cx, cy)->zone.perm;
+                uint32_t have = pass == 0 ? sc(cx, cy)->zone.perm : sc(cx, cy)->zone.temp;
                 uint32_t take;
                 if (pop == n)
                     take = have;
@@ -494,9 +494,9 @@ void souls_zone_evict(int x, int y, uint32_t n)
                 if (take == 0)
                     continue;
                 if (pass == 0)
-                    leave_temp(cx, cy, take, special, k);
-                else
                     leave_perm(cx, cy, take, special, k);
+                else
+                    leave_temp(cx, cy, take, special, k);
                 for (unsigned j = 0; j < 16; j++) {
                     uint32_t w;
                     if (!(((pass != 0 && (j < 8 || j > 11)) || (pass == 0 && (j & 4) == 0)) &&
@@ -648,12 +648,12 @@ static unsigned gate_size(int x, int y)
 void souls_gate_arrivals(void)
 {
     PlaneStats *r = realm_cur();
-    uint8_t n = r->n_ports;
+    uint8_t n = r->n_gates;
     if (n == 0)
         return;
     uint32_t cap = 0;
     for (unsigned i = 0; i < n && i < 50; i++) {
-        uint8_t px = r->ports[i].x, py = r->ports[i].y;
+        uint8_t px = r->gates[i].x, py = r->gates[i].y;
         if (!mc_shade(px, py) && souls_area_search(px, py, gate_size(px, py), 1, NULL, NULL) != AREA_NONE)
             cap += gate_capacity(px, py);
     }
@@ -666,7 +666,7 @@ void souls_gate_arrivals(void)
         return;
     uint32_t excess = cap < total ? total - cap : 0;
     for (unsigned i = 0; i < n && i < 50; i++) {
-        uint8_t px = r->ports[i].x, py = r->ports[i].y;
+        uint8_t px = r->gates[i].x, py = r->gates[i].y;
         if (mc_shade(px, py))
             continue;
         int rx, ry;
@@ -694,23 +694,23 @@ void souls_gate_arrivals(void)
 bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
 {
     PlaneStats *r = realm_cur();
-    if (r->n_ports == 0)
+    if (r->n_gates == 0)
         return false;
-    int last = (int8_t)r->n_ports - 1;
-    if ((int8_t)r->port_cursor <= last)
-        last = (int8_t)r->port_cursor;
-    r->port_cursor = (uint8_t)last;
-    uint8_t i = r->port_cursor;
+    int last = (int8_t)r->n_gates - 1;
+    if ((int8_t)r->gate_cursor <= last)
+        last = (int8_t)r->gate_cursor;
+    r->gate_cursor = (uint8_t)last;
+    uint8_t i = r->gate_cursor;
     unsigned found = AREA_NONE, alt = AREA_NONE;
     int fx = 0, fy = 0, ax = 0, ay = 0;
     uint8_t px = 0, py = 0, bx = 0, by = 0;
     uint32_t best = 0;
     do {
         i++;
-        if ((int)(int8_t)r->n_ports <= (int)i)
+        if ((int)(int8_t)r->n_gates <= (int)i)
             i = 0;
-        px = r->ports[i % 50].x;
-        py = r->ports[i % 50].y;
+        px = r->gates[i % 50].x;
+        py = r->gates[i % 50].y;
         if (mc_shade(px, py))
             continue;
         uint32_t cap = gate_capacity(px, py);
@@ -728,7 +728,7 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
         } else {
             found = souls_area_search(px, py, gate_size(px, py), 1, &fx, &fy);
         }
-    } while (found == AREA_NONE && (int)(int8_t)r->port_cursor != (int)i);
+    } while (found == AREA_NONE && (int)(int8_t)r->gate_cursor != (int)i);
     if (found == AREA_NONE) {
         if (alt == AREA_NONE)
             return false;
@@ -743,7 +743,7 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
         r->ledger[cat & 15].v[j & 15] += n;
     r->ledger[cat & 15].total += n;
     soul_group_add(n, cat, fx, fy);
-    r->port_cursor = i;
+    r->gate_cursor = i;
     souls_gate_arrived += n;
     r->arrivals += n;
     return true;
@@ -756,16 +756,16 @@ static void special_pos(int i, int *x, int *y)
     *y = g_build.special_pos[i].y;
 }
 
-/* 0x460b16: each siphon (set 30) puts the SOULs it holds back on a
+/* 0x460b16: each Limbo (set 30) puts the SOULs it holds back on a
  * road (road_x/road_y remember it), the realm's waiting categories
- * (siphoned_by_cat[]) in proportion; a siphon over its limit (capacity * 42,
+ * (limbo_by_cat[]) in proportion; a Limbo over its limit (capacity * 42,
  * halved in Hell near special structure 8, doubled in Heaven near 3 when
  * those are active, g_state.special_sites) bursts. */
-void souls_siphon_release(void)
+void souls_limbo_release(void)
 {
     PlaneStats *r = realm_cur();
-    uint32_t left = r->n_siphons;
-    uint32_t pool = r->siphoned;
+    uint32_t left = r->n_limbos;
+    uint32_t pool = r->in_limbo;
     if (left == 0 || pool == 0)
         return;
     bool roads = false, found = false;
@@ -839,17 +839,17 @@ void souls_siphon_release(void)
                 if (rx != AREA_NONE) {
                     for (unsigned c = 0; c < 16; c++) {
                         uint32_t t;
-                        if (r->siphoned_by_cat[c] != 0 && (t = mul_div_clamp(r->siphoned_by_cat[c], pool, cnt)) != 0) {
+                        if (r->limbo_by_cat[c] != 0 && (t = mul_div_clamp(r->limbo_by_cat[c], pool, cnt)) != 0) {
                             soul_group_add(t, c, rx, ry);
-                            r->siphoned_by_cat[c] -= t;
-                            r->siphoned -= t;
+                            r->limbo_by_cat[c] -= t;
+                            r->in_limbo -= t;
                         }
                     }
                 }
                 sc_w(x, y)->limbo.souls = 0;
             }
             if (--left == 0) {
-                r->siphoned = 0;
+                r->in_limbo = 0;
                 return;
             }
         }

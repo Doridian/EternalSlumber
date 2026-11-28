@@ -192,7 +192,7 @@ void soultrack_place(SoulTracker *t, int x, int y, bool redraw)
  * years into it (time_left), drawn from the residents of its zone kind/belief. */
 void soultrack_pick_age(SoulTracker *t)
 {
-    if (t->state == TRACK_RESIDENT && t->temporary == 0) {
+    if (t->state == TRACK_RESIDENT && t->permanent == 0) {
         uint8_t list[32];
         unsigned n = 0;
         const PlaneStatHist *h = zone_stat(t->zone_kind, t->belief);
@@ -248,10 +248,10 @@ uint16_t soultrack_arrive(int x, int y, unsigned g)
         cat_add(cat, (uint32_t)-1);
         soultrack_place(t, x, y, true);
         soultrack_pick_age(t);
-        if (t->temporary != 0) {
+        if (t->permanent != 0) {
             int special = t->index > 0x5a;
-            realm_perm_sub(t->origin_x, t->origin_y, 1, special, t->zone_kind);
-            realm_temp_add(t->origin_x, t->origin_y, 1, special, t->zone_kind);
+            realm_temp_sub(t->origin_x, t->origin_y, 1, special, t->zone_kind);
+            realm_perm_add(t->origin_x, t->origin_y, 1, special, t->zone_kind);
         }
         changed(i);
         return m;
@@ -395,11 +395,11 @@ void soultrack_age(void)
             continue;
         }
         if (t->set == 17 || realm_building_pop(t->origin_x, t->origin_y) != 0) {
-            if (t->temporary != 0)
-                continue; /* temporary residents of a lived-in building stay */
+            if (t->permanent != 0)
+                continue; /* permanent residents of a lived-in building stay */
         } else {
             leave_cat = (int8_t)t->zone_kind;
-            if (t->temporary != 0)
+            if (t->permanent != 0)
                 leave_cat = (int8_t)(leave_cat + 7);
         }
         soultrack_place(t, t->walker_x, t->walker_y, false);
@@ -430,7 +430,7 @@ void soultrack_age(void)
         if (b == 32)
             b = 0;
         if (t->category == -1) {
-            t->temporary = 1;
+            t->permanent = 1;
             blk()->n_walking--;
             soultrack_pick_age(t);
             t->group = souls_reincarnate(1, (int8_t)t->belief, rx, ry, t->cell_x, t->cell_y);
@@ -444,10 +444,10 @@ void soultrack_age(void)
                 r->ledger[c].v[t->belief & 15]++;
                 r->ledger[c].total++;
             }
-            if (t->temporary == 0)
-                realm_perm_sub(x, y, 1, entry > 0x5a, t->zone_kind);
-            else
+            if (t->permanent == 0)
                 realm_temp_sub(x, y, 1, entry > 0x5a, t->zone_kind);
+            else
+                realm_perm_sub(x, y, 1, entry > 0x5a, t->zone_kind);
             t->group = soul_group_add(1, (uint8_t)t->category, rx, ry);
         }
         h->total--;
@@ -474,7 +474,7 @@ uint32_t soultrack_seed(SoulTracker *t)
         r = r << k | r >> ((0x1f - k) & 31);
         s += r;
     }
-    t->temporary = realm_building_temp(t->origin_x, t->origin_y) < r ? 0 : 1;
+    t->permanent = realm_building_perm(t->origin_x, t->origin_y) < r ? 0 : 1;
     t->seed = s ^ 0xaaaaaaabu;
     return t->seed;
 }
@@ -490,7 +490,7 @@ uint8_t soultrack_pick_belief(const SoulTracker *t)
     ADD(t->plane == GS_PLANE_HELL ? 2 : 3);
     ADD(0);
     ADD(1);
-    if (t->temporary == 0) {
+    if (t->permanent == 0) {
         if (t->plane == GS_PLANE_HELL) {
             ADD(6);
             ADD(14);
@@ -541,7 +541,7 @@ int soultrack_years_left(const SoulTracker *t)
                             .sim[(t->origin_y * GS_MAP_W + t->origin_x) % GS_MAP_CELLS];
     uint8_t steps = s->zone.exit_rate;
     uint16_t n;
-    if (t->temporary != 0)
+    if (t->permanent != 0)
         return -1;
     if (t->state != TRACK_RESIDENT)
         return 0;

@@ -5,7 +5,7 @@
  * 0x47aca3-0x47d018). See ui/soulview.h.
  *
  * Both are pure functions of the tracker's seed (record +8), plus its
- * plane, temporary flag and building's zone kind, the game year (for
+ * plane, permanent flag and building's zone kind, the game year (for
  * dates) and the selected plane's sim cells. They draw no random numbers.
  *
  * The story is one of 18 templates (k_stories), each a format string with
@@ -781,7 +781,7 @@ static unsigned story_kind(const SoulTracker *t)
 {
     if (t->state == 0)
         return 0;
-    if (t->temporary == 0)
+    if (t->permanent == 0)
         return bits(t->seed, 26, 4) % 7;
     return sim_zone_kind(t->cell_x % GS_MAP_W, t->cell_y % GS_MAP_H);
 }
@@ -803,7 +803,7 @@ static char *worst_sin(Ctx *c, char *dst)
 {
     if (c->t->state == 0)
         return dst;
-    unsigned k = (c->t->temporary == 0 ? bits(c->seed, 27, 4) : bits(c->seed, 13, 4)) % 7;
+    unsigned k = (c->t->permanent == 0 ? bits(c->seed, 27, 4) : bits(c->seed, 13, 4)) % 7;
     if (story_kind(c->t) == k)
         k = (k + 1) % 7;
     return expand_group(c, &k_bad_deeds[k], bits(c->seed, 7, 4), dst);

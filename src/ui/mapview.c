@@ -221,8 +221,8 @@ static void legend(const char *const *labels, const uint8_t *colours, int n, con
     for (int x = g_x0; x < cells_shown() + g_x0; x++)                                                                  \
         for (int y = g_y0; y < cells_shown() + g_y0; y++)
 
-/* 0x465021: share of temporary SOULs (the legend's ends are labelled the
- * other way round in the original) */
+/* 0x465021: each zone building by its share of temporary SOULs, from
+ * "All Permament" (none) to "All Temporary" */
 static void layer_temp_perm(void)
 {
     static const char *const labels[8] = {"All Permament", "", "", "", "", "", "", "All Temporary"};
@@ -252,14 +252,14 @@ static void layer_temp_perm(void)
         case 15: {
             if (!origin_ok(x, y))
                 continue;
-            uint32_t temp = realm_building_temp(x, y), perm = realm_building_perm(x, y);
+            uint32_t perm = realm_building_perm(x, y), temp = realm_building_temp(x, y);
             uint32_t pop = realm_building_pop(x, y);
-            if (perm == 0) {
-                if (temp == 0)
+            if (temp == 0) {
+                if (perm == 0)
                     continue;
                 c = col_tempperm[0];
             } else
-                c = col_tempperm[mul_div_clamp(perm, pop, 7)];
+                c = col_tempperm[mul_div_clamp(temp, pop, 7)];
             break;
         }
         default:

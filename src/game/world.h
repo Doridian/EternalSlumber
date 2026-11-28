@@ -193,8 +193,8 @@ int tile_index_footprint(unsigned index);
  *
  * SimCell (game/state.h): 18-byte records, a union keyed by the map cell's
  * tile set. The parts of a building (set 0) share the zone fields of the
- * origin's SimCellZone layout (kind, perm, temp), so the accessors below
- * work on set 0, 14 and 15 cells alike; their perm + temp over all those
+ * origin's SimCellZone layout (kind, temp, perm), so the accessors below
+ * work on set 0, 14 and 15 cells alike; their temp + perm over all those
  * cells is the realm population (PlaneStats.population, tests/world_test).
  */
 
@@ -211,13 +211,13 @@ static inline void sim_set_zone_kind(int x, int y, unsigned kind)
     SimCell *c = sim_cell(x, y);
     c->zone.kind_happiness = (uint8_t)((c->zone.kind_happiness & 0xf0) | kind);
 }
-/* 0x431b40 sim_cell_perm (both of the original's branches read the cell
+/* 0x431b40 sim_cell_temp (both of the original's branches read the cell
  * itself) */
-static inline uint32_t sim_perm(int x, int y) { return sim_cell(x, y)->zone.perm; }
-/* 0x431bd6 sim_cell_temp */
 static inline uint32_t sim_temp(int x, int y) { return sim_cell(x, y)->zone.temp; }
+/* 0x431bd6 sim_cell_perm */
+static inline uint32_t sim_perm(int x, int y) { return sim_cell(x, y)->zone.perm; }
 /* 0x431c6c sim_cell_pop */
-static inline uint32_t sim_pop(int x, int y) { return sim_temp(x, y) + sim_perm(x, y); }
+static inline uint32_t sim_pop(int x, int y) { return sim_perm(x, y) + sim_temp(x, y); }
 /* 0x441aa4 sim_cell_test_flag_e7: the zone's lock (SIM_ZONE_LOCKED) */
 static inline unsigned sim_test_flag_e7(int x, int y) { return sim_cell(x, y)->zone.lock >> 7; }
 

@@ -1113,13 +1113,13 @@ void karma_year(void)
 {
     PlaneStats *r = realm_cur();
     int roll = rand_range(0, 6);
-    uint8_t n = r->n_set9;
+    uint8_t n = r->n_ports;
     if (roll != 0 || g_state.boat_count >= 9 || g_state.boat_count >= n || n <= 1)
         return;
     unsigned i = (uint8_t)rand_range(1, n);
     if (i > 127)
         return; /* past the list (the original reads the next fields) */
-    int px = (int8_t)r->set9[i - 1].x, py = (int8_t)r->set9[i - 1].y;
+    int px = (int8_t)r->ports[i - 1].x, py = (int8_t)r->ports[i - 1].y;
     if (mc(px, py) & 2)
         return;
     if (!in_map(px, py))

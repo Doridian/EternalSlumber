@@ -19,7 +19,7 @@
 /* One 13-byte record {u32, u32, u32, u8} of the original. Most tables have
  * every entry twice (tile entry index 2k and 2k+1 share one), see below. */
 typedef struct BuildingSpec {
-    uint32_t jobs;     /* +0x0: workers the building employs (siphons: x1000) */
+    uint32_t jobs;     /* +0x0: workers the building employs (Limbos: x1000) */
     uint32_t capacity; /* +0x4: SOULs / trainees / pennies it handles */
     uint32_t cost;     /* +0x8: price */
     uint8_t size;      /* +0xc: footprint n (n x n cells) */
@@ -44,7 +44,7 @@ typedef struct SimTables {
     BuildingSpec set8[6];
     /* 0x57e0b0 tile set 9: 6 entries */
     BuildingSpec set9[6];
-    /* 0x630200 tile set 13 (ports; index entry >> 1) and, in the realm
+    /* 0x630200 tile set 13 (gates; index entry >> 1) and, in the realm
      * year only, set 19 (index entry): 8 entries */
     BuildingSpec set13[8];
     /* 0x5f7410 tile set 17: 6 entries (index (entry - 4) >> 1, or the sim
@@ -54,7 +54,7 @@ typedef struct SimTables {
     BuildingSpec set5[6];
     /* 0x630280 tile set 19 (banks): 4 entries */
     BuildingSpec set19[4];
-    /* 0x57e030 tile set 30 (siphons): 3 entries, jobs in 1/1000 */
+    /* 0x57e030 tile set 30 (Limbos): 3 entries, jobs in 1/1000 */
     BuildingSpec set30[3];
     /* 0x639250: zone building levels by entry % 13 */
     LevelRange zone_levels[13];

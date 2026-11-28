@@ -416,7 +416,7 @@ static intptr_t soulview_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         break;
     case WM_MSG_RBUTTONDOWN:
         /* with the data button pressed: where the SOUL was picked and
-         * whether it is temporary (a debugging aid) */
+         * whether it is permanent (a debugging aid) */
         if (w == g_win && ctl_is_pressed(g_btn_data)) {
             const SoulTracker *t = cur();
             char buf[64];
@@ -428,7 +428,7 @@ static intptr_t soulview_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
             gfx_font_draw_text(w->surface, r.left, r.top, &r, &r, buf, GFX_TEXT_NOJUSTIFY);
             r = pic_area;
             snprintf(buf, sizeof buf, "%s soul" /* 0x66a9d0 */,
-                     (t->temporary != 0 ? "Permanent" /* 0x66a9bc */ : "Temp" /* 0x66a9c8 */));
+                     (t->permanent != 0 ? "Permanent" /* 0x66a9bc */ : "Temp" /* 0x66a9c8 */));
             gfx_font_draw_text(w->surface, r.left, r.top + 10, &r, &r, buf, GFX_TEXT_NOJUSTIFY);
             wm_redraw(w, &pic_area);
         }

@@ -82,18 +82,18 @@ static void apply_realm(int plane, unsigned set, unsigned mask, bool commit, int
             SimCell *s = sim_cell(x, y);
             if (!g_set.auto_bal) {
                 if (g_set.manual) {
-                    s->zone.perm_focus = g_set.focus;
-                    s->zone.temp_focus = (uint8_t)~g_set.focus;
+                    s->zone.temp_focus = g_set.focus;
+                    s->zone.perm_focus = (uint8_t)~g_set.focus;
                 }
             } else {
-                uint32_t temp = realm_building_temp(x, y), pop = realm_building_pop(x, y);
+                uint32_t perm = realm_building_perm(x, y), pop = realm_building_pop(x, y);
                 if (pop == 0) {
-                    s->zone.perm_focus = 0x80;
                     s->zone.temp_focus = 0x80;
+                    s->zone.perm_focus = 0x80;
                 } else {
-                    uint8_t c = (uint8_t)mul_div_clamp(temp, pop, 0xff);
-                    s->zone.perm_focus = (uint8_t)~c;
-                    s->zone.temp_focus = c;
+                    uint8_t c = (uint8_t)mul_div_clamp(perm, pop, 0xff);
+                    s->zone.temp_focus = (uint8_t)~c;
+                    s->zone.perm_focus = c;
                 }
             }
             if (g_set.lock)

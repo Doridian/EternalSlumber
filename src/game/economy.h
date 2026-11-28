@@ -9,8 +9,8 @@
  *
  *  - counts the jobs of every structure (zones: RealmTileInfo.jobs of the
  *    building; set 16 rails 120, set 29 240, the others the `jobs` of
- *    their BuildingSpec, siphons / 1000) into the realm's per-set job
- *    totals, and the capacity of training centres (set 7), ports (13),
+ *    their BuildingSpec, Limbos / 1000) into the realm's per-set job
+ *    totals, and the capacity of training centres (set 7), gates (13),
  *    sets 8, 9 and 17;
  *  - lets zone buildings grow or shrink (realm_zone_grow / _decay), ruins
  *    some without workers, retiles roads by traffic;

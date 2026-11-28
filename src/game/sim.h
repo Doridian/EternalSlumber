@@ -13,7 +13,7 @@
  *   20   planet statistics, 1024 sectors per call (WP5); at the end the
  *        realm tables reset and EMBOs counted move to g_state.embos -> 30
  *   30   planet deaths become SOULs (WP5 -> realm_souls_from_planet), the
- *        planet year, Gate and siphon arrivals (WP1b); the rates paid or
+ *        planet year, Gate and Limbo arrivals (WP1b); the rates paid or
  *        charged per arriving SOUL                               -> 10
  *   10   planet migration, one row per call (WP5)                 -> 15
  *   15   planet tech (WP5); the year's counters reset              -> 100

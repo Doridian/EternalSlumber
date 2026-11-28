@@ -95,10 +95,10 @@ SHIM_API int shim_souls_area_search(int x, int y, int size, int radius)
 }
 
 /* ---- synthetic additions (test_souls.py --synthetic) ------------------------
- * The shipped scenarios have no Omnibolges / Love Domes (set 5) or siphons
+ * The shipped scenarios have no Omnibolges / Love Domes (set 5) or Limbos
  * (set 30) and no tracked SOULs. This adds some to the loaded state (both
  * sides then start from it): per realm, `n5` set-5 and `n30` set-30
- * buildings on plain land next to roads, a siphon pool, and a Soulview
+ * buildings on plain land next to roads, a Limbo pool, and a Soulview
  * tracker on the first groups found. Returns the number of buildings. */
 
 #include "game/structure.h"
@@ -173,12 +173,12 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
             sip++;
             made++;
         }
-        r->n_siphons = (uint32_t)sip;
-        r->siphon_capacity = cap ? cap : 50000;
-        r->siphoned = 0;
+        r->n_limbos = (uint32_t)sip;
+        r->limbo_capacity = cap ? cap : 50000;
+        r->in_limbo = 0;
         for (int c = 0; c < 16; c++) {
-            r->siphoned_by_cat[c] = 100u * (uint32_t)(c + 1);
-            r->siphoned += r->siphoned_by_cat[c];
+            r->limbo_by_cat[c] = 100u * (uint32_t)(c + 1);
+            r->in_limbo += r->limbo_by_cat[c];
         }
     }
     /* trackers on the first groups found (Heaven, then Hell) */

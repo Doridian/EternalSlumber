@@ -167,11 +167,11 @@ def t_set29(s):
         s.L.realm_set29_year()
         s.check('realm_set29_year plane %d' % plane)
         s.h.orig(0x42dd50)
-        s.L.realm_siphons_fill()
-        s.check('realm_siphons_fill plane %d' % plane)
+        s.L.realm_limbos_fill()
+        s.check('realm_limbos_fill plane %d' % plane)
         s.h.orig(0x446829)
-        s.L.realm_ports_year()
-        s.check('realm_ports_year plane %d' % plane)
+        s.L.realm_gates_year()
+        s.check('realm_gates_year plane %d' % plane)
 
 
 def t_ports_animate(s):
@@ -310,8 +310,8 @@ def t_years(s):
         s.L.economy_score()
         for plane in (1, 3):
             s.select(plane)
-            for addr, fn in ((0x43188a, 'realm_set29_year'), (0x42dd50, 'realm_siphons_fill'),
-                             (0x446829, 'realm_ports_year')):
+            for addr, fn in ((0x43188a, 'realm_set29_year'), (0x42dd50, 'realm_limbos_fill'),
+                             (0x446829, 'realm_gates_year')):
                 s.h.orig(addr)
                 getattr(s.L, fn)()
         s.h.orig(0x43e4e5)

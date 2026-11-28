@@ -367,7 +367,7 @@ static void realm_plane_init(int plane)
 {
     world_select_plane(plane);
     g_build.view_flags[plane] = 0xc0;
-    realm_cur()->n_set9 = 0;
+    realm_cur()->n_ports = 0;
     for (int x = 0; x < 100; x++)
         for (int y = 0; y < 100; y++) {
             *cell_ptr(x, y) = 0;
@@ -382,7 +382,7 @@ static void realm_plane_init(int plane)
 
 static void realm_water(void)
 {
-    realm_cur()->n_ports = 0;
+    realm_cur()->n_gates = 0;
     for (int i = 0; i < 100; i++) {
         water_cell(i, 0);
         water_cell(i, 99);

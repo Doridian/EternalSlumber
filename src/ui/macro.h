@@ -13,7 +13,7 @@
  *   - the funding focus slider, Research (left, permanent residents) to
  *     Production (right, temporary ones): manual balance sets sim +0x10 to
  *     the slider and +0xf to its complement, at the soul rate per building;
- *     auto balance sets them from each building's temporary share, at 50
+ *     auto balance sets them from each building's permanent share, at 50
  *     times that; or leave the balance alone.
  *
  * "Implement" (macro_apply(true)) charges the Pennies and resets the

@@ -76,7 +76,7 @@ void soultrack_lost(int x, int y, unsigned g, unsigned kind);
  * selected plane (state by its tile set, kind, origin, walker position).
  * With `redraw` the walker is moved on the map if it is shown. */
 void soultrack_place(SoulTracker *t, int x, int y, bool redraw);
-/* 0x47ed71: a permanent resident gets an age bucket and the time it has
+/* 0x47ed71: a temporary resident gets an age bucket and the time it has
  * left in the building, drawn from its realm's statistics (2 RNG draws);
  * anything else gets no time. */
 void soultrack_pick_age(SoulTracker *t);
@@ -99,14 +99,14 @@ void soultrack_age(void);
  * on `plane` (the selected plane) in record t: seed (0x47f7be), belief
  * (0x47ef9f) and age, 4 RNG draws in all. */
 void soultrack_start(SoulTracker *t, int plane, int x, int y);
-/* 0x47f7be: the seed of a new tracker, and whether it is temporary
+/* 0x47f7be: the seed of a new tracker, and whether it is permanent
  * (one RNG draw). Returns the seed. */
 uint32_t soultrack_seed(SoulTracker *t);
 /* 0x47ef9f: a planet belief for the new tracker, weighted by its zone's
  * residents (one RNG draw). */
 uint8_t soultrack_pick_belief(const SoulTracker *t);
 /* 0x47ee8f: years the tracker has left in its building; 0 if it is not a
- * resident, -1 for temporary ones (shown as "Permanent resident"). */
+ * resident, -1 for permanent ones (shown as "Permanent resident"). */
 int soultrack_years_left(const SoulTracker *t);
 
 #endif

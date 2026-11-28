@@ -404,7 +404,7 @@ static void test_graphs(const char *stem)
                     const GraphSummary *s = &g_state.summary[r];
                     uint8_t z = g_state.rank_kind[k];
                     int32_t sum =
-                        (int32_t)(s->zones.temp2[z] + s->zones.temp[z] + s->zones.perm2[z] + s->zones.perm[z]);
+                        (int32_t)(s->zones.perm2[z] + s->zones.perm[z] + s->zones.temp2[z] + s->zones.temp[z]);
                     if (mx < (int32_t)s->zones.capacity[z])
                         mx = (int32_t)s->zones.capacity[z];
                     if (mx < sum)
@@ -423,7 +423,7 @@ static void test_graphs(const char *stem)
                 for (int r = 0; r < 2; r++) {
                     const GraphSummary *s = &g_state.summary[r];
                     uint8_t z = g_state.rank_kind[k];
-                    int px = (int32_t)(s->zones.temp2[z] + s->zones.temp[z]) / div;
+                    int px = (int32_t)(s->zones.perm2[z] + s->zones.perm[z]) / div;
                     if (px + 0x54 > 0x131)
                         px = 0xdd;
                     if (px < 3)

@@ -216,7 +216,7 @@ static void sim_cell_fields(Ser *s, SimCell *c, unsigned set)
     int v = s->ver;
     switch (set) {
     case 0:
-        S_U8(s, c->part.kind_happiness), S_U32(s, c->part.perm), S_U32(s, c->part.temp);
+        S_U8(s, c->part.kind_happiness), S_U32(s, c->part.temp), S_U32(s, c->part.perm);
         S_U8(s, c->part.origin_x), S_U8(s, c->part.origin_y);
         break;
     case 1:
@@ -268,9 +268,9 @@ static void sim_cell_fields(Ser *s, SimCell *c, unsigned set)
         S_U8(s, c->port.unk_0d), S_U8(s, c->port.unk_0e), S_U8(s, c->port.river);
         break;
     case 14: case 15:
-        S_U8(s, c->zone.kind_happiness), S_U32(s, c->zone.perm), S_U32(s, c->zone.temp);
+        S_U8(s, c->zone.kind_happiness), S_U32(s, c->zone.temp), S_U32(s, c->zone.perm);
         S_U32(s, c->zone.soul_years);
-        S_U8(s, c->zone.lock), S_U8(s, c->zone.temp_focus), S_U8(s, c->zone.perm_focus), S_U8(s, c->zone.exit_rate);
+        S_U8(s, c->zone.lock), S_U8(s, c->zone.perm_focus), S_U8(s, c->zone.temp_focus), S_U8(s, c->zone.exit_rate);
         break;
     case 17:
         S_U32(s, c->station.souls), S_U32(s, c->station.souls_last), S_U8(s, c->station.rail);
@@ -315,10 +315,10 @@ static void s_hist(Ser *s, PlaneStatHist *h)
 /* The parts the realm record and the graph summaries share. */
 static void s_zone_totals(Ser *s, RealmZoneTotals *z)
 {
-    s_u32s(s, z->temp, 7);
-    s_u32s(s, z->temp2, 7);
     s_u32s(s, z->perm, 7);
     s_u32s(s, z->perm2, 7);
+    s_u32s(s, z->temp, 7);
+    s_u32s(s, z->temp2, 7);
     s_u32s(s, z->capacity, 8);
     if (s->ver > 7179)
         s_u32s(s, z->idle_capacity, 8);
@@ -350,11 +350,11 @@ static void s_plane_stats(Ser *s, PlaneStats *t)
         s_hist(s, &t->hist_b[i]);
     s_u32s(s, t->residents_by_belief, 16);
     s_u32s(s, t->residents_by_kind, 16);
-    s_xy(s, t->ports, 50);
+    s_xy(s, t->gates, 50);
     if (v > 7109)
         s_xy(s, t->banks, 20);
-    s_u8(s, &t->n_set9), s_u8(s, &t->unk_78c5);
-    s_xy(s, t->set9, 127);
+    s_u8(s, &t->n_ports), s_u8(s, &t->unk_78c5);
+    s_xy(s, t->ports, 127);
     s_u32s(s, t->unk_79ec, 7);
     for (int i = 0; i < 16; i++) {
         s_u32(s, &t->ledger[i].total);
@@ -365,14 +365,14 @@ static void s_plane_stats(Ser *s, PlaneStats *t)
     s_u32(s, &t->on_roads);
     s_u32s(s, t->on_roads_by_cat, 16);
     s_u32(s, &t->unk_7eec);
-    s_u32s(s, t->siphoned_by_cat, 16);
-    s_u32(s, &t->n_siphons), s_u32(s, &t->siphon_capacity), s_u32(s, &t->siphoned);
+    s_u32s(s, t->limbo_by_cat, 16);
+    s_u32(s, &t->n_limbos), s_u32(s, &t->limbo_capacity), s_u32(s, &t->in_limbo);
     s_zone_totals(s, &t->zones);
     s_u32(s, &t->population);
     s_u32(s, &t->imported);
     s_labor(s, &t->labor);
     s_u32(s, &t->rate_a), s_u32(s, &t->rate_b), s_u32(s, &t->rate_c), s_u32(s, &t->rate_d);
-    s_u8(s, &t->n_ports), s_u8(s, &t->port_cursor), s_u8(s, &t->cost_level);
+    s_u8(s, &t->n_gates), s_u8(s, &t->gate_cursor), s_u8(s, &t->cost_level);
     s_u32(s, &t->bank_capacity), s_u32(s, &t->n_banks);
     s_facilities(s, &t->facilities);
     s_u32s(s, t->advice, 5);
@@ -508,8 +508,8 @@ static void s_globals(Ser *s, GameState *g)
 
     s_u32(s, &g->unk_62659c), s_u32(s, &g->unk_5b2f54);
     s_u8(s, &g->unk_5b2f58), s_u8(s, &g->unk_630426), s_u8(s, &g->unk_5fa61d), s_u8(s, &g->unk_57e067);
-    s_u32(s, &g->unk_6265a0), s_u32(s, &g->unk_57e020), s_u32(s, &g->souls_temp);
-    s_u32(s, &g->souls_perm), s_u32(s, &g->unk_5f7464), s_u32(s, &g->planet_cursor);
+    s_u32(s, &g->unk_6265a0), s_u32(s, &g->unk_57e020), s_u32(s, &g->souls_perm);
+    s_u32(s, &g->souls_temp), s_u32(s, &g->unk_5f7464), s_u32(s, &g->planet_cursor);
     s_u8(s, &g->unk_593254), s_u8(s, &g->unk_5b2f60);
     s_u32(s, &g->embos_next.lo), s_u32(s, &g->embos.lo);
     if (v > 7299)
@@ -678,7 +678,7 @@ static void s_trackers(Ser *s, SoulTrackers *b)
         SoulTracker *r = &b->rec[i];
         s_u8(s, &r->state), s_u8(s, &r->tracking), s_u8(s, &r->cell_x), s_u8(s, &r->cell_y);
         s_u8(s, &r->origin_x), s_u8(s, &r->origin_y), s_u8(s, &r->walker_x), s_u8(s, &r->walker_y);
-        s_u32(s, &r->seed), s_u32(s, &r->temporary);
+        s_u32(s, &r->seed), s_u32(s, &r->permanent);
         s_u8(s, &r->plane), s_u8(s, &r->zone_kind), s_u8(s, &r->belief);
         s_u32(s, &r->time_left), s_u32(s, &r->group);
         s_i8(s, &r->category);
