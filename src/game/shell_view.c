@@ -43,7 +43,6 @@ int g_drag_x0 = -1, g_drag_y0 = -1, g_drag_x = -1, g_drag_y = -1, g_drag_plane;
 
 static TileSet g_sets[32];
 static uint8_t *g_set_data[32];
-static MapObject g_objects[MAP_OBJECTS];
 static int g_saved_drag_x0 = -1, g_saved_drag_x = -1; /* 0x6464c8 / 0x6462cc */
 static bool g_right_click;                            /* 0x650088 */
 static int g_hl_x0 = -1, g_hl_y0, g_hl_x1, g_hl_y1, g_hl_tool, g_hl_plane; /* the highlighted area */
@@ -102,7 +101,7 @@ bool shell_view_init(const uint8_t *rgbx)
     g_map_view.dir_x = g_map_view.dir_y = 1;
     g_map_view.focus_x = g_map_view.focus_y = -1;
     g_map_view.set_mask = 0xffffffffu;
-    g_map_view.objects = g_objects;
+    g_map_view.objects = g_state.objects;
     g_map_view.meter = realm_siphon_meter; /* tile_draw's set-30 gauges */
     map_planes_init(&g_map_planes);
     shell_view_attach();
@@ -118,9 +117,9 @@ void shell_view_shutdown(void)
     }
 }
 
-/* The renderer's copies of what the game state keeps: rotation, view
- * flags (g_build.view_flags is the master copy, see build.h) and the map
- * objects (state.h's records, unpacked). */
+/* The renderer's copies of what the game state keeps: rotation and view
+ * flags (g_build.view_flags is the master copy, see build.h). The view
+ * reads the map objects from g_state.objects directly. */
 static void view_sync(void)
 {
     g_map_view.dir_x = g_state.view_dir_x ? g_state.view_dir_x : 1;
@@ -129,17 +128,6 @@ static void view_sync(void)
         g_map_planes.plane[p].flags = g_build.view_flags[p];
     if (g_map_view.plane >= 1 && g_map_view.plane <= 3)
         g_map_view.flags = g_build.view_flags[g_map_view.plane];
-    for (int i = 0; i < MAP_OBJECTS; i++) {
-        const MapObjectRec *r = &g_state.objects[i];
-        MapObject *o = &g_objects[i];
-        o->plane = r->plane;
-        o->x = r->x, o->y = r->y;
-        o->dx = r->dx, o->dy = r->dy;
-        o->size = r->size;
-        o->set = r->set;
-        o->frame = r->frame;
-        o->fade = r->fade;
-    }
 }
 
 void shell_view_attach(void)

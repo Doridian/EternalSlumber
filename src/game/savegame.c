@@ -125,6 +125,38 @@ static void s_bignum_hi(Ser *s, Bignum *b)
     b->hi = u <= INT32_MAX ? (int32_t)u : -(int32_t)(~u) - 1;
 }
 
+static void s_i16(Ser *s, int16_t *v)
+{
+    uint16_t u = (uint16_t)*v;
+    s_u16(s, &u);
+    *v = (int16_t)u;
+}
+
+static void s_i32(Ser *s, int32_t *v)
+{
+    uint32_t u = (uint32_t)*v;
+    s_u32(s, &u);
+    *v = (int32_t)u;
+}
+
+static void s_i8s(Ser *s, int8_t *v, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        s_i8(s, &v[i]);
+}
+
+static void s_i16s(Ser *s, int16_t *v, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        s_i16(s, &v[i]);
+}
+
+static void s_i32s(Ser *s, int32_t *v, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        s_i32(s, &v[i]);
+}
+
 static void s_u32s(Ser *s, uint32_t *v, size_t n)
 {
     for (size_t i = 0; i < n; i++)
@@ -350,11 +382,11 @@ static void s_grid_rec(Ser *s, PlanetSector *r)
     s_u8(s, &r->death_rate), s_u8(s, &r->birth_rate), s_u8(s, &r->tech);
     s_bytes(s, r->tenet, 9);
     s_bytes(s, r->soul_frac, 16);
-    s_bytes(s, r->sin, 7);
+    s_i8s(s, r->sin, 7);
     s_u8(s, &r->terrain), s_u8(s, &r->height), s_u8(s, &r->flags);
 }
 
-static void s_map_object(Ser *s, MapObjectRec *o)
+static void s_map_object(Ser *s, MapObject *o)
 {
     s_u8(s, &o->plane);
     s_i8(s, &o->x), s_i8(s, &o->y), s_i8(s, &o->dx), s_i8(s, &o->dy), s_i8(s, &o->size);
@@ -365,11 +397,30 @@ static void s_map_object(Ser *s, MapObjectRec *o)
     s_u32(s, &o->flags);
 }
 
-static void s_rec72(Ser *s, Rec72 *r)
+static void s_anim_cell(Ser *s, AnimCell *c)
 {
-    s_u32s(s, r->v, 25);
-    s_u32(s, &r->min), s_u32(s, &r->max);
-    s_u8(s, &r->count), s_u8(s, &r->unk_6d);
+    s_u8(s, &c->plane), s_i8(s, &c->x), s_i8(s, &c->y), s_i8(s, &c->redraw_size);
+    s_u8(s, &c->first_entry), s_u8(s, &c->entries), s_u8(s, &c->delay), s_u8(s, &c->countdown);
+    s_u8(s, &c->flags);
+}
+
+static void s_map_dir(Ser *s, MapDir *d)
+{
+    s_i8(s, &d->dx), s_i8(s, &d->dy), s_u8(s, &d->n);
+}
+
+static void s_loot(Ser *s, Loot *l)
+{
+    if (s->ver > 7149)
+        s_u8(s, &l->set);
+    s_i8(s, &l->entry), s_i8(s, &l->size);
+}
+
+static void s_history(Ser *s, HistorySeries *r)
+{
+    s_i32s(s, r->v, 25);
+    s_i32(s, &r->min), s_i32(s, &r->max);
+    s_i8(s, &r->count), s_u8(s, &r->unk_6d);
     if (s->ver > 7124)
         s_u32(s, &r->shift);
 }
@@ -382,90 +433,91 @@ static void s_globals(Ser *s, GameState *g)
     for (int i = 0; i < 64; i++)
         for (int j = 0; j < 32; j++)
             s_grid_rec(s, &g->sectors[i][j]);
-    s_bytes(s, &g->unk_64e500[0][0], sizeof g->unk_64e500);
+    for (int i = 0; i < GS_ANIM_CELLS; i++)
+        s_anim_cell(s, &g->anim_cells[i]);
     for (int i = 0; i < GS_MAP_OBJECTS; i++)
         s_map_object(s, &g->objects[i]);
     for (int i = 0; i < 0x2000; i++) {
         SoulGroup *r = &g->soul_groups[i];
-        s_u32(s, &r->count), s_u16(s, &r->mask), s_u32(s, &r->next), s_u8(s, &r->age);
+        s_u32(s, &r->count), s_u16(s, &r->mask), s_i32(s, &r->next), s_u8(s, &r->age);
     }
     s_u32s(s, g->unk_5b2f10, 16);
     for (int i = 0; i < 7; i++) {
-        s_u8(s, &g->unk_593240[i]), s_u8(s, &g->unk_57e060[i]);
-        s_u8(s, &g->unk_593260[i][0]), s_u8(s, &g->unk_593260[i][1]);
+        s_u8(s, &g->rank_kind[i]), s_u8(s, &g->kind_rank[i]);
+        s_u8(s, &g->sin_weights[i].sin), s_u8(s, &g->sin_weights[i].weight);
         s_u32(s, &g->unk_5fa600[i]);
-        s_u32(s, &g->unk_6303d0[i][0]), s_u32(s, &g->unk_6303d0[i][1]);
+        s_u32(s, &g->reincarnation_mix[2 * i]), s_u32(s, &g->reincarnation_mix[2 * i + 1]);
         s_u32(s, &g->unk_5bb210[i]), s_u32(s, &g->unk_5bb22c[i]), s_u32(s, &g->unk_5bb248[i]);
     }
     for (int i = 0; i < 4; i++) {
-        s_bytes(s, g->unk_5f25b0[i], 3);
-        s_bytes(s, g->karma_dirs[i], 3);
+        s_map_dir(s, &g->walk_dirs[i]);
+        s_map_dir(s, &g->karma_dirs[i]);
         s_u32(s, &g->unk_5fa660[i]);
     }
     for (int i = 0, n = v < 7130 ? 18 : 30; i < n; i++)
-        s_rec72(s, &g->rec_5c4eb0[i]);
+        s_history(s, &g->history[i]);
 
     s_u32(s, &g->unk_62659c), s_u32(s, &g->unk_5b2f54);
     s_u8(s, &g->unk_5b2f58), s_u8(s, &g->unk_630426), s_u8(s, &g->unk_5fa61d), s_u8(s, &g->unk_57e067);
-    s_u32(s, &g->unk_6265a0), s_u32(s, &g->unk_57e020), s_u32(s, &g->unk_57e1b4);
-    s_u32(s, &g->unk_5bb114), s_u32(s, &g->unk_5f7464), s_u32(s, &g->planet_cursor);
+    s_u32(s, &g->unk_6265a0), s_u32(s, &g->unk_57e020), s_u32(s, &g->souls_temp);
+    s_u32(s, &g->souls_perm), s_u32(s, &g->unk_5f7464), s_u32(s, &g->planet_cursor);
     s_u8(s, &g->unk_593254), s_u8(s, &g->unk_5b2f60);
     s_u32(s, &g->embos_next.lo), s_u32(s, &g->embos.lo);
     if (v > 7299)
         s_bignum_hi(s, &g->embos_next), s_bignum_hi(s, &g->embos);
     else if (!s->writing)
         g->embos_next.hi = g->embos.hi = 0;
-    s_u32(s, &g->unk_630430);
+    s_u32(s, &g->soul_rate);
     s_u32(s, &g->pennies.lo);
     if (v > 7014)
         s_bignum_hi(s, &g->pennies);
     s_u32(s, &g->year);
     s_i8(s, &g->view_dir_x), s_i8(s, &g->view_dir_y);
-    s_u32(s, &g->unk_63042c), s_u32(s, &g->unk_638668), s_u32(s, &g->unk_626594);
+    s_u32(s, &g->unk_63042c), s_u32(s, &g->special_sites), s_u32(s, &g->unk_626594);
     s_u32(s, &g->unk_57e1ac), s_u32(s, &g->unk_5bb10c);
-    s_u8(s, &g->unk_63041c), s_u8(s, &g->unk_630424), s_u8(s, &g->boat_count), s_u8(s, &g->sim_phase);
+    s_i8(s, &g->portal_x), s_i8(s, &g->portal_y), s_u8(s, &g->boat_count), s_u8(s, &g->sim_phase);
     s_u32(s, &g->planet_deaths_last);
     if (v > 7100)
         s_u32(s, &g->planet_deaths);
     s_u8(s, &g->karma_pending), s_u8(s, &g->karma_stations);
     s_u32(s, &g->karma_busy);
-    s_u8(s, &g->unk_5b2f61);
-    s_u32(s, &g->unk_5f746c), s_u32(s, &g->unk_5b2f5c);
+    s_u8(s, &g->bad_things_active);
+    s_u32(s, &g->bad_things_enabled), s_u32(s, &g->quiet_years);
     s_u8(s, &g->object_count);
     for (int i = 0; i < 20; i++) {
-        if (v > 7149)
-            s_u8(s, &g->unk_5bb0b0[i][0]);
-        s_u8(s, &g->unk_5bb0b0[i][1]), s_u8(s, &g->unk_5bb0b0[i][2]);
-        if (v > 7149)
-            s_u8(s, &g->unk_593200[i][0]);
-        s_u8(s, &g->unk_593200[i][1]), s_u8(s, &g->unk_593200[i][2]);
+        s_loot(s, &g->handbasket_loot[i]);
+        s_loot(s, &g->nose_loot[i]);
     }
-    s_u8(s, &g->unk_57e098), s_u8(s, &g->unk_57e09a), s_u8(s, &g->unk_5bb110), s_u8(s, &g->unk_638653);
-    s_u8(s, &g->unk_638654), s_u8(s, &g->unk_63050c), s_u8(s, &g->unk_630484), s_u8(s, &g->unk_638664);
+    s_u8(s, &g->handbasket_tx), s_u8(s, &g->handbasket_ty), s_u8(s, &g->handbasket_n), s_u8(s, &g->nose_tx);
+    s_u8(s, &g->nose_ty), s_u8(s, &g->nose_n), s_u8(s, &g->disco_dancers), s_u8(s, &g->unk_638664);
     s_u8(s, &g->unk_5f25a8), s_u8(s, &g->unk_5931f0), s_u8(s, &g->unk_5f7ed0);
     for (int i = 0; i < 8; i++)
         s_u8(s, &g->unk_5f7400[i]), s_u32(s, &g->unk_638670[i]);
-    s_bytes(s, &g->unk_5f4cd0[0][0], sizeof g->unk_5f4cd0);
+    for (int i = 0; i < 4; i++) {
+        DoomWalker *w = &g->doom_walkers[i];
+        s_u8(s, &w->plane), s_i8(s, &w->x), s_i8(s, &w->y), s_i8(s, &w->dx), s_i8(s, &w->dy);
+        s_u8(s, &w->steps);
+    }
     if (v > 6999)
-        s_u8(s, &g->unk_593247);
+        s_i8(s, &g->red_years);
     if (v > 7009) {
         s_u16s(s, g->karma_load, 16);
         s_u16s(s, g->karma_history, 16);
-        s_u16(s, &g->unk_5c6678);
-        s_u8(s, &g->unk_630425);
+        s_u16(s, &g->karma_history_avg);
+        s_i8(s, &g->giant_cheat);
     }
     if (v > 7099)
-        s_u32(s, &g->unk_626598);
+        s_u32(s, &g->lost_souls_next);
     if (v > 7169)
         s_u32(s, &g->lost_souls);
     if (v > 7109)
         s_u8(s, &g->planet_aaaa);
     if (v > 7129)
-        s_u32(s, &g->unk_638690), s_u32(s, &g->unk_593250);
+        s_u32(s, &g->happiness_avg), s_u32(s, &g->unk_593250);
     if (v > 7139)
-        s_u32(s, &g->unk_57e09c);
+        s_u32(s, &g->score);
     if (v > 7159) {
-        s_u8(s, &g->unk_5931c1), s_u8(s, &g->unk_63026c), s_u8(s, &g->unk_59324c), s_u8(s, &g->unk_63050d);
+        s_u8(s, &g->dice_total), s_u8(s, &g->dice_point), s_i8(s, &g->dice_state), s_u8(s, &g->croupier_slot);
         s_u32(s, &g->unk_5fa5f4), s_u32(s, &g->unk_5f7ed4);
     }
     if (v > 7199)
@@ -477,7 +529,7 @@ static void s_globals(Ser *s, GameState *g)
         s_cstr(s, g->scenario_commands, sizeof g->scenario_commands);
     }
     if (v > 7184)
-        s_u32(s, &g->unk_63048c), s_u32(s, &g->unk_57e160);
+        s_i32(s, &g->scenario_pos), s_u32(s, &g->scenario_wait);
     if (v > 7249)
         s_u32(s, &g->bad_things);
     if (v > 7279)
@@ -534,16 +586,16 @@ static void s_planet(Ser *s, PlanetState *p)
     s_u8(s, &p->disaster);
     s_u32(s, &p->disaster_year);
     if (v > 7011)
-        s_u16(s, &p->belief_drift);
+        s_i16(s, &p->belief_drift);
     s_u8(s, &p->n_a);
     for (int i = 0; i < p->n_a; i++) {
         s_u32(s, &p->rec_a[i].x), s_u32(s, &p->rec_a[i].y);
-        s_u16s(s, p->rec_a[i].v, 7);
+        s_i16s(s, p->rec_a[i].v, 7);
     }
     s_u8(s, &p->n_b);
     for (int i = 0; i < p->n_b; i++) {
         s_u32(s, &p->rec_b[i].x), s_u32(s, &p->rec_b[i].y);
-        s_u16s(s, p->rec_b[i].v, 9);
+        s_i16s(s, p->rec_b[i].v, 9);
     }
     s_u8(s, &p->n_c);
     for (int i = 0; i < p->n_c; i++) {
@@ -554,10 +606,14 @@ static void s_planet(Ser *s, PlanetState *p)
         s_u8(s, &p->sector_row), s_u8(s, &p->tech_row);
         for (int j = 0; j < 32; j++)
             for (int i = 0; i < 64; i++)
-                s_u32(s, &p->grid[i][j][0]), s_u32(s, &p->grid[i][j][1]);
+                s_i32(s, &p->migration[i][j].people), s_i32(s, &p->migration[i][j].tech);
     }
-    s_u32s(s, p->sin_acc, 0x3800);
-    s_u32s(s, p->tenet_acc, 0x4800);
+    for (int i = 0; i < 64; i++)
+        for (int j = 0; j < 32; j++)
+            s_i32s(s, p->sin_acc[i][j], 7);
+    for (int i = 0; i < 64; i++)
+        for (int j = 0; j < 32; j++)
+            s_i32s(s, p->tenet_acc[i][j], 9);
     if (v > 7100)
         s_u32(s, &p->tech_year);
     if (v > 7204)
@@ -565,26 +621,27 @@ static void s_planet(Ser *s, PlanetState *p)
     if (v > 7166)
         s_u32(s, &p->coastal_pop);
     if (v > 7219) {
-        s_bytes(s, p->sin_avg, 7);
-        s_u32s(s, p->sin_sum, 7);
+        s_i8s(s, p->sin_avg, 7);
+        s_i32s(s, p->sin_sum, 7);
         s_u32(s, &p->pop_k);
     }
 }
 
 /* 0x47951c / 0x478d50 */
-static void s_block26(Ser *s, Block26 *b)
+static void s_trackers(Ser *s, SoulTrackers *b)
 {
-    s_u8(s, &b->selected), s_u8(s, &b->unk_664808), s_u8(s, &b->unk_66480c);
+    s_u8(s, &b->selected), s_u8(s, &b->n_used), s_u8(s, &b->n_walking);
     for (int i = 0; i < 10; i++) {
-        Rec26 *r = &b->rec[i];
-        s_bytes(s, r->unk_00, 8);
-        s_u32(s, &r->unk_08), s_u32(s, &r->unk_0c);
-        s_u8(s, &r->unk_10), s_u8(s, &r->unk_11), s_u8(s, &r->unk_12);
-        s_u32(s, &r->unk_13), s_u32(s, &r->unk_17);
-        s_u8(s, &r->unk_1b);
-        s_u32(s, &r->unk_1c);
-        s_u16(s, &r->unk_20);
-        s_u8(s, &r->unk_22), s_u8(s, &r->unk_23), s_u8(s, &r->unk_25);
+        SoulTracker *r = &b->rec[i];
+        s_u8(s, &r->state), s_u8(s, &r->tracking), s_u8(s, &r->cell_x), s_u8(s, &r->cell_y);
+        s_u8(s, &r->origin_x), s_u8(s, &r->origin_y), s_u8(s, &r->walker_x), s_u8(s, &r->walker_y);
+        s_u32(s, &r->seed), s_u32(s, &r->temporary);
+        s_u8(s, &r->plane), s_u8(s, &r->zone_kind), s_u8(s, &r->belief);
+        s_u32(s, &r->time_left), s_u32(s, &r->group);
+        s_i8(s, &r->category);
+        s_u32(s, &r->changed_year);
+        s_u16(s, &r->road_cells);
+        s_u8(s, &r->set), s_u8(s, &r->index), s_u8(s, &r->age_bucket);
     }
 }
 
@@ -650,7 +707,7 @@ static void s_game(Ser *s, GameState *g)
     s_globals(s, g);
     s_summaries(s, g);
     s_planet(s, &g->planet);
-    s_block26(s, &g->block_4f33f8);
+    s_trackers(s, &g->trackers);
 }
 
 void savegame_free(GameState *gs)

@@ -14,7 +14,7 @@
  * u32 permanent SOULs, +6 u32 temporary ones, per cell of the footprint
  * (docs/game-map.md "State model"). The realm keeps the totals:
  * population (+0x7fec), per zone kind unk_7f74[] (permanent) / unk_7f3c[]
- * (temporary), and the global unk_5bb114 / unk_57e1b4 (all permanent /
+ * (temporary), and the global souls_perm / souls_temp (all permanent /
  * temporary SOULs).
  *
  * Map cell bits used here (docs/map.md): 8-12 vibes + 15 ("vibes", -15..16),
@@ -136,7 +136,7 @@ void realm_specials_dedupe(void);
 /* ---- Milestones and special arrangements (0x43d9c0-0x43ea93) -------------- */
 
 /* 0x43d9c0: population milestone pop-ups of the current realm (enable more
- * random Bad Things in unk_5f746c) */
+ * random Bad Things in bad_things_enabled) */
 void realm_milestones(void);
 /* 0x43db51: marks special site i (g_build.special_pos) on the map */
 void realm_mark_special_site(unsigned i);

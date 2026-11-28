@@ -44,12 +44,12 @@ static inline SimCell *bt_sim(int x, int y)
 static inline int bt_in_map(int x, int y) { return x >= 0 && y >= 0 && x < 100 && y < 100; }
 
 /* abs(special site i's x + 1 - x) + abs(its y - 1 - y), and whether the
- * site exists (bit i of g_state.unk_638668) */
+ * site exists (bit i of g_state.special_sites) */
 static inline int bt_site_dist(int i, int x, int y)
 {
-    return abs(g_build.special_pos[i][0] + 1 - x) + abs(g_build.special_pos[i][1] - 1 - y);
+    return abs(g_build.special_pos[i].x + 1 - x) + abs(g_build.special_pos[i].y - 1 - y);
 }
-static inline int bt_site(int i) { return (g_state.unk_638668 >> i) & 1; }
+static inline int bt_site(int i) { return (g_state.special_sites >> i) & 1; }
 
 /* the hooks, NULL-safe */
 void bt_sound(uint32_t id, int prio);

@@ -625,7 +625,7 @@ static void dialog_driver(void)
 static bool slot_title(unsigned slot, char *out, size_t n)
 {
     char path[1100];
-    SlotInfo info;
+    SaveHeader info;
     if (!slotdlg_slot_file(1, slot, path, sizeof path) || !slotdlg_read_info(path, &info))
         return false;
     snprintf(out, n, "%s", info.title);

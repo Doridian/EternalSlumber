@@ -417,7 +417,7 @@ int main(int argc, char **argv)
     CHECK(g_game_paused == 0);
 
     /* --- pop-up 900 (a special structure), closed by its timeout ---------- */
-    g_state.unk_638668 &= ~1u;
+    g_state.special_sites &= ~1u;
     g_state.unk_63042c &= ~1u;
     wm_set_minimized(view, true);
     news_popup_show(900, 0, 50);

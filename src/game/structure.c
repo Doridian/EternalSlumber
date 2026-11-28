@@ -135,7 +135,7 @@ uint32_t structure_upkeep(int x, int y, unsigned set)
         return SPEC(set13, idx >> 1).jobs;
     case 14:
     case 15:
-        return idx < REALM_TILE_TYPES ? g_world.tile_info[idx].unk_08 : 0;
+        return idx < REALM_TILE_TYPES ? g_world.tile_info[idx].jobs : 0;
     case 16:
         return 0x78;
     case 17:
@@ -402,9 +402,9 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         structure_clear_area(ox, oy, size, flags);
         if (g_state.hdr.difficulty == 3) {
             if (idx < 10)
-                g_build.special_pos[idx][0] = g_build.special_pos[idx][1] = 0x78;
+                g_build.special_pos[idx].x = g_build.special_pos[idx].y = 0x78;
         } else {
-            g_state.unk_638668 &= ~(1u << (idx & 0x1f));
+            g_state.special_sites &= ~(1u << (idx & 0x1f));
         }
         break;
     case 5: {

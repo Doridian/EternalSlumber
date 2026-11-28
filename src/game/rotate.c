@@ -153,7 +153,7 @@ static void rotate_strips(int x, int y, int dx, int dy, int same_x)
 void map_rotate_cells(int new_dx, int new_dy, int ccw)
 {
     for (int i = 0; i < 4; i++)
-        g_state.unk_5f4cd0[i][3] = g_state.unk_5f4cd0[i][4] = 0;
+        g_state.doom_walkers[i].dx = g_state.doom_walkers[i].dy = 0;
     int dx = g_state.view_dir_x, dy = g_state.view_dir_y;
     int same_x = dx == new_dx;
     int x0 = dx < 1 ? 99 : 0, x_end = dx < 1 ? -1 : 100;

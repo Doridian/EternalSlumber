@@ -30,10 +30,10 @@
  * station's kind) that follow the direction bits. Each car moves one cell
  * per step (mapobj_step); the first car counts the cells travelled per
  * network (karma_load), and when the train arrives the trip length goes
- * into the history (karma_history[], whose average g_state.unk_5c6678
+ * into the history (karma_history[], whose average g_state.karma_history_avg
  * feeds the planet's belief drift) and the network is released.
  *
- * The direction table g_state.karma_dirs[4] ({dx, dy, n}, saved) is
+ * The direction table g_state.karma_dirs[4] (MapDir, saved) is
  * reshuffled by karma_clear (0x434c38) before every rebuild, so floods and
  * routes try neighbours in a random order.
  *

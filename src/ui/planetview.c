@@ -247,7 +247,7 @@ static void sector_colour(int x, int y, unsigned layer, uint32_t max_pop)
             c = (uint8_t)(0x57 - d);
         } else if (layer == PV_LAYER_SIN) {
             unsigned row = pv.sin < 8 ? pv.sin : 0;
-            int8_t v = row ? (int8_t)s->sin[row - 1] : 0;
+            int8_t v = row ? s->sin[row - 1] : 0;
             if (v == 0) {
                 c = k_sin_colours[row][4];
             } else {
@@ -552,7 +552,7 @@ static void draw_info(WmWindow *w, int x, int y)
         ty = ty2 + 0x14;
         int bx = x0 + 5 + text(w, x0, ty - (fh >> 1), "Sin Levels" /* 0x66f9e4 */);
         for (int i = 0; i < 7; i++) {
-            int8_t v = (int8_t)sec->sin[i];
+            int8_t v = sec->sin[i];
             int level = (int)mul_div_clamp((uint32_t)abs(v), 0x7f, 0xf);
             int top, ftop;
             if (v < 0) {
@@ -1447,7 +1447,7 @@ static void wield(WmWindow *w, int x, int y)
         PlanetRecA *r = &ps->rec_a[ps->n_a];
         for (int i = 0; i < 7; i++) {
             int16_t level = (int16_t)wm_send(pv.sliders[i + 1], pv.sliders[i + 1], SL_LEVEL, 0, 0);
-            r->v[i] = (uint16_t)(-((level - 1) * (int)pv.amount));
+            r->v[i] = (int16_t)(-((level - 1) * (int)pv.amount));
         }
         r->x = (uint32_t)x;
         r->y = (uint32_t)y;
@@ -1474,37 +1474,37 @@ static void wield(WmWindow *w, int x, int y)
         PlanetRecB *r = &ps->rec_b[ps->n_b];
         int16_t a = (int16_t)pv.amount;
         if (is_pressed(t[0])) {
-            r->v[TENET_AAAA] = (uint16_t)a;
+            r->v[TENET_AAAA] = a;
             snprintf(what, sizeof what, "%s", "AAAA" /* 0x66e67c */);
         } else if (is_pressed(t[1])) {
-            r->v[TENET_AAAA] = (uint16_t)-a;
+            r->v[TENET_AAAA] = (int16_t)-a;
             snprintf(what, sizeof what, "%s", "NAAA" /* 0x66e684 */);
         }
-        r->v[TENET_HAHA] = is_pressed(t[3]) ? (uint16_t)a : 0;
-        r->v[TENET_HOHO] = is_pressed(t[5]) ? (uint16_t)a : 0;
-        r->v[TENET_OPRA] = is_pressed(t[4]) ? (uint16_t)a : 0;
-        r->v[TENET_OCRA] = is_pressed(t[2]) ? (uint16_t)a : 0;
+        r->v[TENET_HAHA] = is_pressed(t[3]) ? a : 0;
+        r->v[TENET_HOHO] = is_pressed(t[5]) ? a : 0;
+        r->v[TENET_OPRA] = is_pressed(t[4]) ? a : 0;
+        r->v[TENET_OCRA] = is_pressed(t[2]) ? a : 0;
         for (unsigned f = 1; f < 5; f++)
             if (r->v[f] != 0) {
                 strncat(what, k_tenet_names[f], sizeof what - strlen(what) - 1);
                 break;
             }
         if (is_pressed(t[7])) { /* RALF */
-            r->v[TENET_RALF] = (uint16_t)a;
-            r->v[TENET_ALF] = (uint16_t)-a;
+            r->v[TENET_RALF] = a;
+            r->v[TENET_ALF] = (int16_t)-a;
             strncat(what, "RALF" /* 0x66e68c */, sizeof what - strlen(what) - 1);
         } else if (is_pressed(t[9])) { /* ALF */
-            r->v[TENET_ALF] = (uint16_t)a;
-            r->v[TENET_RALF] = (uint16_t)-a;
+            r->v[TENET_ALF] = a;
+            r->v[TENET_RALF] = (int16_t)-a;
             strncat(what, "ALF" /* 0x66e694 */, sizeof what - strlen(what) - 1);
         }
         if (is_pressed(t[6])) { /* SUSA */
-            r->v[TENET_SUSA] = (uint16_t)a;
-            r->v[TENET_SUMA] = (uint16_t)-a;
+            r->v[TENET_SUSA] = a;
+            r->v[TENET_SUMA] = (int16_t)-a;
             strncat(what, "SUSA" /* 0x66e698 */, sizeof what - strlen(what) - 1);
         } else if (is_pressed(t[8])) { /* SUMA */
-            r->v[TENET_SUMA] = (uint16_t)a;
-            r->v[TENET_SUSA] = (uint16_t)-a;
+            r->v[TENET_SUMA] = a;
+            r->v[TENET_SUSA] = (int16_t)-a;
             strncat(what, "SUMA" /* 0x66e6a0 */, sizeof what - strlen(what) - 1);
         }
         strncat(what, "ism" /* 0x66e6a8 */, sizeof what - strlen(what) - 1);

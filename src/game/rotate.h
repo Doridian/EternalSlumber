@@ -14,7 +14,7 @@
  * stores the new rotation. `ccw` picks the turn direction the shapes are
  * remapped for (the control panel passes 0 for the turn
  * (-1,1) -> (-1,-1) -> (1,-1) -> (1,1) -> (-1,1) and 1 for the reverse).
- * Also clears g_state.unk_5f4cd0[i][3..4]. Leaves Heaven selected, like
+ * Also clears the doom walkers' dx/dy. Leaves Heaven selected, like
  * the original (it selects 1, 2, 3 in turn). Water tiles 0x34-0x40 become
  * four random plain water cells (draws random numbers). */
 void map_rotate_cells(int new_dx, int new_dy, int ccw);

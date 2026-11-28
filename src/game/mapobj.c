@@ -70,7 +70,9 @@ int mapobj_footprint(int x, int y)
 /* 0x4ee5d8 */
 int mapobj_mark_cells(int x, int y, int size, int slot, int add)
 {
-    int8_t seen[64][2];
+    struct {
+        int8_t x, y;
+    } seen[64]; /* building origins done */
     int nseen = 0;
     unsigned ret = (unsigned)slot & 0xff;
     x = i8(x), y = i8(y), size = i8(size);
@@ -91,11 +93,11 @@ int mapobj_mark_cells(int x, int y, int size, int slot, int add)
             }
             bool dup = false;
             for (int k = 0; k < nseen && !dup; k++)
-                dup = seen[k][0] == ox && seen[k][1] == oy;
+                dup = seen[k].x == ox && seen[k].y == oy;
             if (dup)
                 continue;
             if (nseen < 64)
-                seen[nseen][0] = (int8_t)ox, seen[nseen][1] = (int8_t)oy, nseen++;
+                seen[nseen].x = (int8_t)ox, seen[nseen].y = (int8_t)oy, nseen++;
             int fs = mapobj_footprint(ox, oy);
             for (int px = ox; px < ox + fs; px = i8(px + 1))
                 for (int py = oy; oy - fs < py; py = i8(py - 1)) {
@@ -154,7 +156,7 @@ int mapobj_spawn(int x, int y, int set, int frame, int dx, int dy, int delay, in
     while (g_state.objects[i].set != 0 && i + 1 < GS_MAP_OBJECTS)
         i++;
     int r = -1;
-    MapObjectRec *o = &g_state.objects[i];
+    MapObject *o = &g_state.objects[i];
     if (o->set == 0) {
         o->x = (int8_t)x, o->y = (int8_t)y;
         o->set = (uint8_t)set;
@@ -187,21 +189,22 @@ int mapobj_free_count(void)
 int mapobj_place(int x, int y, int slot, int a, int b, int plane, int c, int d)
 {
     int found = -1;
-    for (int i = 0; i < 25; i++) {
-        uint8_t *r = g_state.unk_64e500[i];
-        if (r[0] == 0)
+    for (int i = 0; i < GS_ANIM_CELLS; i++) {
+        AnimCell *r = &g_state.anim_cells[i];
+        if (r->plane == 0)
             found = i; /* the last free one */
-        else if ((int8_t)r[1] == (int8_t)x && (int8_t)r[2] == (int8_t)y)
-            r[0] = 0;
+        else if (r->x == (int8_t)x && r->y == (int8_t)y)
+            r->plane = 0;
     }
     if (found < 0)
         return -1;
-    uint8_t *r = g_state.unk_64e500[found];
-    r[0] = (uint8_t)plane, r[1] = (uint8_t)x, r[2] = (uint8_t)y, r[4] = (uint8_t)slot, r[5] = (uint8_t)a;
-    r[3] = (uint8_t)c, r[6] = (uint8_t)b;
-    if (!(d & 2))
-        r[7] = (uint8_t)b;
-    r[8] = (uint8_t)d;
+    AnimCell *r = &g_state.anim_cells[found];
+    r->plane = (uint8_t)plane, r->x = (int8_t)x, r->y = (int8_t)y;
+    r->first_entry = (uint8_t)slot, r->entries = (uint8_t)a;
+    r->redraw_size = (int8_t)c, r->delay = (uint8_t)b;
+    if (!(d & ANIM_KEEP_COUNTDOWN))
+        r->countdown = (uint8_t)b;
+    r->flags = (uint8_t)d;
     return found;
 }
 
@@ -210,55 +213,56 @@ int mapobj_place(int x, int y, int slot, int a, int b, int plane, int c, int d)
 /* 0x4ee088 */
 void mapobj_animate_cells(int plane, int animate)
 {
-    for (int i = 0; i < 25; i++) {
-        uint8_t *r = g_state.unk_64e500[i];
-        if (r[0] != (unsigned)plane || !(animate || (r[8] & 0x40)))
+    for (int i = 0; i < GS_ANIM_CELLS; i++) {
+        AnimCell *r = &g_state.anim_cells[i];
+        if (r->plane != (unsigned)plane || !(animate || (r->flags & ANIM_ALWAYS)))
             continue;
-        if (r[7] != 0) {
-            r[7]--;
+        if (r->countdown != 0) {
+            r->countdown--;
             continue;
         }
-        unsigned x = r[1], y = r[2];
+        /* the original compares the coordinates unsigned */
+        int x = (uint8_t)r->x, y = (uint8_t)r->y;
         if (x >= GS_MAP_W || y >= GS_MAP_H) {
-            r[0] = 0;
+            r->plane = 0;
             continue;
         }
-        uint32_t *cell = cell_ptr((int)x, (int)y);
+        uint32_t *cell = cell_ptr(x, y);
         uint32_t c = *cell;
         unsigned e = (c >> 16) & 0x7f;
         unsigned ne;
-        if ((int)e < (int)(r[4] + r[5]) - 1) {
-            if (!(r[8] & 8)) {
+        if ((int)e < r->first_entry + r->entries - 1) {
+            if (!(r->flags & ANIM_BACK)) {
                 ne = e + 1;
-            } else if (r[4] < e) {
+            } else if (r->first_entry < e) {
                 ne = e - 1;
-            } else if (!(r[8] & 1)) {
-                r[8] &= 0xf7;
+            } else if (!(r->flags & ANIM_ONCE)) {
+                r->flags &= (uint8_t)~ANIM_BACK;
                 ne = e + 1;
             } else {
-                if (r[8] & 0x80)
+                if (r->flags & ANIM_CLEAR_TINT)
                     *cell &= ~2u;
-                ne = r[4];
-                r[0] = 0;
+                ne = r->first_entry;
+                r->plane = 0;
             }
-        } else if (!(r[8] & 4)) {
-            ne = r[4];
-            if (r[8] & 1) {
-                if (r[8] & 0x80)
+        } else if (!(r->flags & ANIM_PINGPONG)) {
+            ne = r->first_entry;
+            if (r->flags & ANIM_ONCE) {
+                if (r->flags & ANIM_CLEAR_TINT)
                     *cell &= ~2u;
-                r[0] = 0;
+                r->plane = 0;
             }
         } else {
             ne = e - 1;
-            r[8] |= 8;
+            r->flags |= ANIM_BACK;
         }
-        r[7] = r[6];
-        cell_set_index((int)x, (int)y, ne & 0xff);
-        mapobj_redraw((int)x, (int)y, (int8_t)r[3], 0, (int8_t)(c >> 27), (int8_t)(e + 1), 0);
+        r->countdown = r->delay;
+        cell_set_index(x, y, ne & 0xff);
+        mapobj_redraw(x, y, r->redraw_size, 0, (int8_t)(c >> 27), (int8_t)(e + 1), 0);
     }
 }
 
-static bool due(const MapObjectRec *o, int plane, int animate)
+static bool due(const MapObject *o, int plane, int animate)
 {
     return o->plane == (unsigned)plane && o->delay_reset == 0 && (animate || o->flags != 0);
 }
@@ -271,7 +275,7 @@ void mapobj_step(int plane, int animate)
     g_stepping = true;
     /* take every due object off the map */
     for (int i = 0; i < GS_MAP_OBJECTS; i++) {
-        MapObjectRec *o = &g_state.objects[i];
+        MapObject *o = &g_state.objects[i];
         if (!due(o, plane, animate))
             continue;
         o->frame = o->first_frame;
@@ -286,7 +290,7 @@ void mapobj_step(int plane, int animate)
     }
     /* move them; free those that left the map */
     for (int i = 0; i < GS_MAP_OBJECTS; i++) {
-        MapObjectRec *o = &g_state.objects[i];
+        MapObject *o = &g_state.objects[i];
         if (!due(o, plane, animate))
             continue;
         o->x = (int8_t)(o->x + o->dx);
@@ -298,7 +302,7 @@ void mapobj_step(int plane, int animate)
     }
     /* put them back and draw them */
     for (int i = 0; i < GS_MAP_OBJECTS; i++) {
-        MapObjectRec *o = &g_state.objects[i];
+        MapObject *o = &g_state.objects[i];
         if (!due(o, plane, animate))
             continue;
         if ((mapobj_mark_cells(o->x, o->y, o->size, i, 1) & 0xff) == i) {
@@ -311,7 +315,7 @@ void mapobj_step(int plane, int animate)
     }
     /* behaviour */
     for (int i = 0; i < GS_MAP_OBJECTS; i++) {
-        MapObjectRec *o = &g_state.objects[i];
+        MapObject *o = &g_state.objects[i];
         if (o->plane != (unsigned)plane || !(animate || o->flags != 0))
             continue;
         if (o->delay_reset == 0) {
@@ -327,7 +331,7 @@ void mapobj_step(int plane, int animate)
 }
 
 /* An object leaves: its next move takes it off the map (x, y -> 127). */
-static void retire(MapObjectRec *o, int x, int y)
+static void retire(MapObject *o, int x, int y)
 {
     o->dx = (int8_t)(0x7f - x);
     o->dy = (int8_t)(0x7f - y);
@@ -338,8 +342,8 @@ static void retire(MapObjectRec *o, int x, int y)
 void mapobj_think(int slot)
 {
     slot &= 0xff;
-    MapObjectRec *o = &g_state.objects[slot];
-    const MapObjectRec before = *o; /* what the original reads into locals first */
+    MapObject *o = &g_state.objects[slot];
+    const MapObject before = *o; /* what the original reads into locals first */
     int dx = o->dx, dy = o->dy;
     int x = o->x, y = o->y;
     int set = o->set;

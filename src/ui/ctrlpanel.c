@@ -413,7 +413,7 @@ static bool chooser_open(int tool, WmWindow *button)
             ChooserItem *it = &g_items[i];
             unsigned idx = (unsigned)(i & 1) * 5 + (unsigned)(i >> 1);
             it->set = 4, it->index = (uint8_t)idx, it->zoom = 1, it->size = 4, it->cost = 0, it->capacity = 0;
-            it->enabled = (g_state.unk_63042c & (1u << idx)) && !(g_state.unk_638668 & (1u << idx));
+            it->enabled = (g_state.unk_63042c & (1u << idx)) && !(g_state.special_sites & (1u << idx));
             if (g_build.editor)
                 it->enabled = true;
         }
@@ -473,7 +473,7 @@ static bool chooser_open(int tool, WmWindow *button)
             gfx_fill_rect(w->surface, tx + 3, ty + 0x7a, 0x72, 0x25, 99);
             GfxRect clip = {tx + 4, tx + colw - 5, ty + 0x7a, ty + 0x9f};
             if (!it->enabled) {
-                if (it->set == 4 && (g_state.unk_638668 & (1u << it->index))) {
+                if (it->set == 4 && (g_state.special_sites & (1u << it->index))) {
                     snprintf(buf, sizeof buf, "One Per Customer.");
                 } else {
                     static const char *const no[5] = {"Nope.", "Not Yet", "Unavailable.", "Unbuildable.",

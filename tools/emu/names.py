@@ -31,8 +31,6 @@ TILE_INFO = [(0x5f7480, 1), (0x5c5c20, 3)]   # RealmTileInfo[0x84], 0x14 bytes e
 EXTRA_RECORDS = [
     (0x630520, 'plane[1].stats', 'PlaneStats', 1),
     (0x5b2f70, 'plane[3].stats', 'PlaneStats', 1),
-    (0x64e5f0, 'objects', 'MapObjectRec', 63),
-    (0x5c4eb0, 'rec_5c4eb0', 'Rec72', 30),
 ]
 
 
@@ -76,7 +74,7 @@ class Names:
     def _record_leaves(self, type_):
         """(packed offset, size, path) of a packed record, using the offsets
         the member names / comments claim where they do (state.h records
-        can have unsaved holes, e.g. Rec26 +0x24)."""
+        can have unsaved holes, e.g. SoulTracker +0x24)."""
         member_poff = {}
         for m, o, po, s, ps, n in self.h.layout(type_)['fields']:
             c = claimed_offset(m)
@@ -105,8 +103,8 @@ class Names:
         self._claim_members('GameState', '')
         if 'PlanetState' in h.structs:
             self._claim_members('PlanetState', 'planet.')
-        if 'Block26' in h.structs:
-            self._claim_members('Block26', 'block_4f33f8.', rec_base=0x4f33f8)
+        if 'SoulTrackers' in h.structs:
+            self._claim_members('SoulTrackers', 'trackers.', rec_base=0x4f33f8)
 
     def _claim_members(self, type_, prefix, rec_base=None):
         h = self.h

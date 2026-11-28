@@ -147,7 +147,7 @@ static void bank_year(int x, int y)
         }
     }
     if (left == 1) {
-        uint32_t v = g_state.unk_630430 ? ((uint32_t)(rate + 10) * (amt / 10) * 0x100) / g_state.unk_630430 : 0;
+        uint32_t v = g_state.soul_rate ? ((uint32_t)(rate + 10) * (amt / 10) * 0x100) / g_state.soul_rate : 0;
         g_state.unk_57e058 += v;
         sim_cell_set_u32(s, 1, v);
         char num[FMT_NUM_LEN], text[240];
@@ -174,7 +174,7 @@ static void zone_year(int x, int y, uint32_t c, unsigned n, uint8_t *last_level)
         uint32_t pop = realm_building_pop(x, y);
         if ((cell_get(x, y) & 2) == 0) {
             if (!zone_entry_is_empty(e)) {
-                add_jobs(RW_JOBS_ZONES, ti->unk_08);
+                add_jobs(RW_JOBS_ZONES, ti->jobs);
                 uint32_t pct = ti->cost ? pop * 100 / ti->cost + 1 : 1;
                 if (!sim_test_flag_e7(x, y)) {
                     if (!cell_test_shade(x, y) && (uint32_t)rand_range(0x32, 100) <= pct && rand_range(0, 4) == 0)
@@ -183,14 +183,14 @@ static void zone_year(int x, int y, uint32_t c, unsigned n, uint8_t *last_level)
                     s_penalty += zone_entry_level(e);
                 }
             } else if (!realm_secret_structure(x, y, e) && pop != 0) {
-                s_jobs += ti->unk_08;
+                s_jobs += ti->jobs;
                 realm_zone_grow(x, y, e, n, hs);
             }
         } else if (rand_range(0, 100) == 0 && !zone_entry_is_empty(e)) {
             if (!cell_test_shade(x, y))
                 realm_building_ruin(x, y, n);
         } else {
-            add_jobs(RW_JOBS_ZONES, ti->unk_08);
+            add_jobs(RW_JOBS_ZONES, ti->jobs);
         }
     } else if ((c & 4) && rand_range(0, 10) == 0) {
         if (!sim_test_flag_e7(x, y)) {
@@ -557,26 +557,26 @@ void economy_score(void)
     uint32_t lost = mul_div_clamp(g_state.lost_souls, he->population + hl->population, 0x1000000);
     if (acc <= lost)
         lost = acc;
-    uint32_t h = g_state.unk_638690;
+    uint32_t h = g_state.happiness_avg;
     if (h > 0x3f)
         h = 0x40;
-    g_state.unk_57e09c = h * ((acc - lost) >> 1) >> 5;
+    g_state.score = h * ((acc - lost) >> 1) >> 5;
 }
 
 /* 0x43e4e5 */
 void economy_random_bad_things(void)
 {
-    if (g_state.unk_5f746c == 0)
+    if (g_state.bad_things_enabled == 0)
         return;
     int d = 4 - (int)g_state.hdr.difficulty;
-    if ((uint32_t)rand_range(d * 0x32, d * 300) < g_state.unk_5b2f5c) {
-        g_state.unk_5b2f5c = 0;
+    if ((uint32_t)rand_range(d * 0x32, d * 300) < g_state.quiet_years) {
+        g_state.quiet_years = 0;
         int k;
         do
             k = rand_range(0, 7);
-        while ((g_state.unk_5f746c & bit((unsigned)k)) == 0);
+        while ((g_state.bad_things_enabled & bit((unsigned)k)) == 0);
         bad_thing_start(-k);
     } else {
-        g_state.unk_5b2f5c++;
+        g_state.quiet_years++;
     }
 }

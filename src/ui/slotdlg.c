@@ -139,7 +139,7 @@ static uint32_t read_u32(FILE *f)
 /* the header: "ALSV", the version as 4 digits, the kind, the time
  * stamp, the year, the title, the difficulty (version > 7219), the
  * thumbnail's size (version > 7025) */
-static bool read_header(FILE *f, SlotInfo *info, char magic[5])
+static bool read_header(FILE *f, SaveHeader *info, char magic[5])
 {
     memset(info, 0, sizeof *info);
     char v[5] = {0};
@@ -147,7 +147,7 @@ static bool read_header(FILE *f, SlotInfo *info, char magic[5])
         return false;
     magic[4] = '\0';
     info->version = atoi(v);
-    read_u8(f);
+    info->kind = (uint8_t)read_u8(f);
     info->timestamp = read_u32(f);
     info->year = read_u32(f);
     int i;
@@ -172,7 +172,7 @@ static bool read_header(FILE *f, SlotInfo *info, char magic[5])
     return true;
 }
 
-bool slotdlg_read_info(const char *path, SlotInfo *info)
+bool slotdlg_read_info(const char *path, SaveHeader *info)
 {
     FILE *f = fopen(path, "rb");
     if (!f)
@@ -195,7 +195,7 @@ static int fill_list(int mode)
         char path[1100];
         if (!slotdlg_slot_file(mode, slot, path, sizeof path))
             continue;
-        SlotInfo info;
+        SaveHeader info;
         if (!slotdlg_read_info(path, &info))
             continue;
         if (newest <= info.timestamp) {
@@ -292,7 +292,7 @@ static void draw_thumb(int slot)
     fseek(f, 0, SEEK_END);
     long len = ftell(f);
     fseek(f, 0, SEEK_SET);
-    SlotInfo info;
+    SaveHeader info;
     char magic[5];
     if (len >= 0x100 && read_header(f, &info, magic) && strcmp(magic, "ALSV") == 0) {
         fill(&k_thumb_rect, BG);

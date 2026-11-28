@@ -33,8 +33,8 @@ static const GfxRect status_area = {SOULVIEW_STATUS_LEFT, SOULVIEW_STATUS_RIGHT,
                                     SOULVIEW_STATUS_BOTTOM};
 static const GfxRect pic_area = {SOULVIEW_PIC_LEFT, SOULVIEW_PIC_RIGHT, SOULVIEW_PIC_TOP, SOULVIEW_PIC_BOTTOM};
 
-static Block26 *blk(void) { return &g_state.block_4f33f8; }
-static Rec26 *cur(void) { return soultrack_rec(blk()->selected); }
+static SoulTrackers *blk(void) { return &g_state.trackers; }
+static SoulTracker *cur(void) { return soultrack_rec(blk()->selected); }
 
 static void font_colors(unsigned c1, unsigned c2)
 {
@@ -73,7 +73,7 @@ void soulview_status(unsigned i)
 {
     if (!g_win || i != blk()->selected)
         return;
-    const Rec26 *t = cur();
+    const SoulTracker *t = cur();
     int fh = gfx_font_height(FONT);
     GfxRect r = {status_area.left, status_area.right, status_area.top + 1, 0};
     r.bottom = fh + r.top - 1;
@@ -81,32 +81,32 @@ void soulview_status(unsigned i)
     gfx_font_select(FONT);
     font_colors(0x1a, 0x1a);
     fill(&status_area, 100);
-    soulview_soul_name(t->unk_08, name);
+    soulview_soul_name(t->seed, name);
     snprintf(buf, sizeof buf, "%s - %s  (#%d)" /* 0x66aab4 */, "Soulview" /* 0x66aaa8 */, name,
              (int)blk()->selected + 1);
     wm_set_title(g_win, buf);
     views_draw_title(g_win);
-    if (t->unk_00[0] == TRACK_NONE) {
+    if (t->state == TRACK_NONE) {
         fill(&pic_area, BG);
         wm_show(g_viewer, false);
         wm_redraw(g_win, NULL);
         return;
     }
-    bool hell = t->unk_10 == GS_PLANE_HELL;
+    bool hell = t->plane == GS_PLANE_HELL;
     buf[0] = 0;
-    switch (t->unk_00[0]) {
+    switch (t->state) {
     case TRACK_RESIDENT: /* "Punished for ENVY" / "Rewarded for ..." */
         snprintf(buf, sizeof buf, "%sed for %s" /* 0x66abbc */,
-                 (hell ? "Punish" /* 0x66abac */ : "Reward" /* 0x66abb4 */), kind_name(t->unk_10, t->unk_11));
+                 (hell ? "Punish" /* 0x66abac */ : "Reward" /* 0x66abb4 */), kind_name(t->plane, t->zone_kind));
         break;
     case TRACK_WALKING: {
-        int8_t cat = (int8_t)t->unk_1b;
+        int8_t cat = t->category;
         if (cat < 14)
-            snprintf(buf, sizeof buf, "Walking towards %s" /* 0x66aac4 */, kind_name(t->unk_10, cat & 7));
+            snprintf(buf, sizeof buf, "Walking towards %s" /* 0x66aac4 */, kind_name(t->plane, cat & 7));
         else if (cat == 14)
             snprintf(buf, sizeof buf, "%s", "Walking towards Karma Station" /* 0x66aad8 */);
-        else if (t->unk_1b == 0xff) /* (not reached: -1 is < 14) */
-            snprintf(buf, sizeof buf, "Walking towards %s" /* 0x66aaf8 */, kind_name(t->unk_10, t->unk_11));
+        else if (t->category == -1) /* (not reached: -1 is < 14) */
+            snprintf(buf, sizeof buf, "Walking towards %s" /* 0x66aaf8 */, kind_name(t->plane, t->zone_kind));
         else if (cat == 15)
             snprintf(buf, sizeof buf, "%s", "Walking towards a Gate" /* 0x66ab0c */);
         else
@@ -144,7 +144,7 @@ void soulview_status(unsigned i)
     gfx_font_draw_text(g_win->surface, r.left, r.top, &a, &a, buf, GFX_TEXT_NOJUSTIFY);
     r.top += fh + 1;
     r.bottom += fh + 1;
-    snprintf(buf, sizeof buf, "Believes in %sism" /* 0x66ac2c */, t->unk_12 < 16 ? views_belief_names[t->unk_12] : "");
+    snprintf(buf, sizeof buf, "Believes in %sism" /* 0x66ac2c */, t->belief < 16 ? views_belief_names[t->belief] : "");
     a = r;
     gfx_font_draw_text(g_win->surface, r.left, r.top, &a, &a, buf, GFX_TEXT_NOJUSTIFY);
     wm_redraw(g_win, &status_area);
@@ -192,12 +192,12 @@ static void layer(uint32_t id, uint8_t tint)
 }
 
 /* 0x47d111: the face, five layers (head, ..., hair) by seed bits */
-static void draw_picture(const Rec26 *t)
+static void draw_picture(const SoulTracker *t)
 {
     static const uint8_t tints[4] = {0x5f, 0x57, 0x67, 0x7f};
-    uint32_t seed = t->unk_08;
+    uint32_t seed = t->seed;
     fill(&pic_area, BG);
-    if (t->unk_00[0] == TRACK_NONE) {
+    if (t->state == TRACK_NONE) {
         wm_show(g_viewer, false);
         return;
     }
@@ -212,12 +212,12 @@ static void draw_picture(const Rec26 *t)
 }
 
 /* 0x47adea */
-static void draw_story(const Rec26 *t)
+static void draw_story(const SoulTracker *t)
 {
     gfx_font_select(FONT);
     font_colors(0x1a, 0x1a);
     fill(&pic_area, BG);
-    if (t->unk_00[0] == TRACK_NONE) {
+    if (t->state == TRACK_NONE) {
         wm_show(g_viewer, false);
         return;
     }
@@ -242,7 +242,7 @@ void soulview_refresh(void)
         draw_picture(cur());
     if (g_busy)
         pump();
-    if (cur()->unk_00[0] == TRACK_NONE)
+    if (cur()->state == TRACK_NONE)
         ctl_button_set_pressed(g_btn_track, false, true);
     wm_redraw(g_win, &pic_area);
     wm_flush_input();
@@ -255,7 +255,7 @@ void soulview_reset(void)
     g_picture = 1;
     soulview_refresh();
     if (g_btn_track)
-        ctl_button_set_pressed(g_btn_track, cur()->unk_00[1] != 0, true);
+        ctl_button_set_pressed(g_btn_track, cur()->tracking != 0, true);
 }
 
 void soulview_age(void) { soultrack_age(); }
@@ -278,21 +278,21 @@ bool soulview_track_cell(int x, int y)
     if (ox >= GS_MAP_W || oy >= GS_MAP_H)
         return false;
     g_busy = 1;
-    Rec26 *t = cur();
+    SoulTracker *t = cur();
     if (g_win)
         wm_set_minimized(g_win, false);
     if (cell_index(ox, oy) != 0 && (set == 14 || set == 15) && realm_building_pop(ox, oy) != 0) {
         if (g_win)
             wm_raise(g_win);
-        t->unk_00[1] = 1;
+        t->tracking = 1;
         soultrack_start(t, g_world.plane, ox, oy);
         if (g_btn_track)
-            ctl_button_set_pressed(g_btn_track, t->unk_00[1] != 0, true);
+            ctl_button_set_pressed(g_btn_track, t->tracking != 0, true);
         soulview_refresh();
         g_busy = 0;
         return true;
     }
-    if (t->unk_00[6] != 0)
+    if (t->walker_x != 0)
         soultrack_walker(t, false);
     soultrack_remove(t);
     soulview_status(blk()->selected);
@@ -337,7 +337,7 @@ static void soulview_help(WmWindow *c)
 
 static void clicked(int id)
 {
-    Rec26 *t = cur();
+    SoulTracker *t = cur();
     int busy = g_busy;
     switch (id) {
     case SOULVIEW_PICTURE:
@@ -358,9 +358,9 @@ static void clicked(int id)
         }
         break;
     case SOULVIEW_TRACK:
-        if (t->unk_00[0] != TRACK_NONE) {
-            t->unk_00[1] = ctl_is_pressed(g_btn_track);
-            soultrack_walker(t, t->unk_00[1] != 0);
+        if (t->state != TRACK_NONE) {
+            t->tracking = ctl_is_pressed(g_btn_track);
+            soultrack_walker(t, t->tracking != 0);
         }
         break;
     case SOULVIEW_NEXT:
@@ -375,12 +375,12 @@ static void clicked(int id)
         }
         break;
     case SOULVIEW_CENTER:
-        if (t->unk_00[0] != TRACK_NONE && views_hooks.center_on_cell)
-            views_hooks.center_on_cell(t->unk_10, t->unk_00[6], t->unk_00[7]);
+        if (t->state != TRACK_NONE && views_hooks.center_on_cell)
+            views_hooks.center_on_cell(t->plane, t->walker_x, t->walker_y);
         break;
     }
     if (g_btn_track)
-        ctl_button_set_pressed(g_btn_track, cur()->unk_00[1] != 0, true);
+        ctl_button_set_pressed(g_btn_track, cur()->tracking != 0, true);
 }
 
 /* 0x47a2f9 soulview_proc */
@@ -401,7 +401,7 @@ static intptr_t soulview_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         if (w != g_win)
             break;
         views_draw_title(w);
-        if (!g_picture && cur()->unk_00[0] != TRACK_NONE)
+        if (!g_picture && cur()->state != TRACK_NONE)
             wm_show(g_viewer, a == 0);
         break;
     case WM_MSG_LBUTTONDOWN:
@@ -418,17 +418,17 @@ static intptr_t soulview_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         /* with the data button pressed: where the SOUL was picked and
          * whether it is temporary (a debugging aid) */
         if (w == g_win && ctl_is_pressed(g_btn_data)) {
-            const Rec26 *t = cur();
+            const SoulTracker *t = cur();
             char buf[64];
             fill(&pic_area, BG);
             gfx_font_select(FONT);
             font_colors(0x1a, 0x1a);
             GfxRect r = pic_area;
-            snprintf(buf, sizeof buf, "%d, %d" /* 0x66a9b4 */, t->unk_00[2], t->unk_00[3]);
+            snprintf(buf, sizeof buf, "%d, %d" /* 0x66a9b4 */, t->cell_x, t->cell_y);
             gfx_font_draw_text(w->surface, r.left, r.top, &r, &r, buf, GFX_TEXT_NOJUSTIFY);
             r = pic_area;
             snprintf(buf, sizeof buf, "%s soul" /* 0x66a9d0 */,
-                     (t->unk_0c != 0 ? "Permanent" /* 0x66a9bc */ : "Temp" /* 0x66a9c8 */));
+                     (t->temporary != 0 ? "Permanent" /* 0x66a9bc */ : "Temp" /* 0x66a9c8 */));
             gfx_font_draw_text(w->surface, r.left, r.top + 10, &r, &r, buf, GFX_TEXT_NOJUSTIFY);
             wm_redraw(w, &pic_area);
         }
@@ -518,7 +518,7 @@ bool soulview_create(void)
     g_picture = 1;
     soulview_refresh();
     if (g_btn_track)
-        ctl_button_set_pressed(g_btn_track, cur()->unk_00[1] != 0, true);
+        ctl_button_set_pressed(g_btn_track, cur()->tracking != 0, true);
     ctl_button_set_pressed(g_btn_pic, true, true);
     views_draw_title(g_win);
     wm_show(g_win, false);

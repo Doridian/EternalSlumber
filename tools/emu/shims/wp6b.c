@@ -67,40 +67,42 @@ static uint32_t get32(const uint8_t *b)
 
 SHIM_API void shim_wp6b_rec_get(int i, uint8_t *b)
 {
-    const Rec26 *r = soultrack_rec((unsigned)i);
+    const SoulTracker *r = soultrack_rec((unsigned)i);
     memset(b, 0, 0x26);
-    memcpy(b, r->unk_00, 8);
-    put32(b + 8, r->unk_08);
-    put32(b + 0xc, r->unk_0c);
-    b[0x10] = r->unk_10, b[0x11] = r->unk_11, b[0x12] = r->unk_12;
-    put32(b + 0x13, r->unk_13);
-    put32(b + 0x17, r->unk_17);
-    b[0x1b] = r->unk_1b;
-    put32(b + 0x1c, r->unk_1c);
-    b[0x20] = (uint8_t)r->unk_20, b[0x21] = (uint8_t)(r->unk_20 >> 8);
-    b[0x22] = r->unk_22, b[0x23] = r->unk_23, b[0x25] = r->unk_25;
+    b[0] = r->state, b[1] = r->tracking, b[2] = r->cell_x, b[3] = r->cell_y;
+    b[4] = r->origin_x, b[5] = r->origin_y, b[6] = r->walker_x, b[7] = r->walker_y;
+    put32(b + 8, r->seed);
+    put32(b + 0xc, r->temporary);
+    b[0x10] = r->plane, b[0x11] = r->zone_kind, b[0x12] = r->belief;
+    put32(b + 0x13, r->time_left);
+    put32(b + 0x17, r->group);
+    b[0x1b] = (uint8_t)r->category;
+    put32(b + 0x1c, r->changed_year);
+    b[0x20] = (uint8_t)r->road_cells, b[0x21] = (uint8_t)(r->road_cells >> 8);
+    b[0x22] = r->set, b[0x23] = r->index, b[0x25] = r->age_bucket;
 }
 
 SHIM_API void shim_wp6b_rec_set(int i, const uint8_t *b)
 {
-    Rec26 *r = soultrack_rec((unsigned)i);
-    memcpy(r->unk_00, b, 8);
-    r->unk_08 = get32(b + 8);
-    r->unk_0c = get32(b + 0xc);
-    r->unk_10 = b[0x10], r->unk_11 = b[0x11], r->unk_12 = b[0x12];
-    r->unk_13 = get32(b + 0x13);
-    r->unk_17 = get32(b + 0x17);
-    r->unk_1b = b[0x1b];
-    r->unk_1c = get32(b + 0x1c);
-    r->unk_20 = (uint16_t)(b[0x20] | b[0x21] << 8);
-    r->unk_22 = b[0x22], r->unk_23 = b[0x23], r->unk_25 = b[0x25];
+    SoulTracker *r = soultrack_rec((unsigned)i);
+    r->state = b[0], r->tracking = b[1], r->cell_x = b[2], r->cell_y = b[3];
+    r->origin_x = b[4], r->origin_y = b[5], r->walker_x = b[6], r->walker_y = b[7];
+    r->seed = get32(b + 8);
+    r->temporary = get32(b + 0xc);
+    r->plane = b[0x10], r->zone_kind = b[0x11], r->belief = b[0x12];
+    r->time_left = get32(b + 0x13);
+    r->group = get32(b + 0x17);
+    r->category = (int8_t)b[0x1b];
+    r->changed_year = get32(b + 0x1c);
+    r->road_cells = (uint16_t)(b[0x20] | b[0x21] << 8);
+    r->set = b[0x22], r->index = b[0x23], r->age_bucket = b[0x25];
 }
 
 SHIM_API void shim_wp6b_counts(int used, int walking, int selected)
 {
-    g_state.block_4f33f8.unk_664808 = (uint8_t)used;
-    g_state.block_4f33f8.unk_66480c = (uint8_t)walking;
-    g_state.block_4f33f8.selected = (uint8_t)selected;
+    g_state.trackers.n_used = (uint8_t)used;
+    g_state.trackers.n_walking = (uint8_t)walking;
+    g_state.trackers.selected = (uint8_t)selected;
 }
 
 SHIM_API void shim_wp6b_age(void) { soultrack_age(); }

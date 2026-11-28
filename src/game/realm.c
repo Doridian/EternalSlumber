@@ -305,9 +305,9 @@ static void pop_add(int x, int y, uint32_t n, int kind, int off)
         sim_cell_set_u32(c, off, sim_cell_u32(c, off) + n);
     PlaneStats *r = realm_cur();
     if (off == 2)
-        g_state.unk_5bb114 += n;
+        g_state.souls_perm += n;
     else
-        g_state.unk_57e1b4 += n;
+        g_state.souls_temp += n;
     r->population += n;
     uint32_t *k = kind_total(r, off, kind);
     if (k)
@@ -326,9 +326,9 @@ static void pop_sub(int x, int y, uint32_t n, int kind, int off)
     if (c)
         sim_cell_set_u32(c, off, have - n);
     if (off == 2)
-        g_state.unk_5bb114 -= n;
+        g_state.souls_perm -= n;
     else
-        g_state.unk_57e1b4 -= n;
+        g_state.souls_temp -= n;
     r->population -= n;
     uint32_t *k = kind_total(r, off, kind);
     if (k)
@@ -495,7 +495,7 @@ void realm_vibes_update(void)
             case 14:
             case 15: {
                 (void)structure_size(x, y);
-                int w = g_world.tile_info[e].unk_13;
+                int w = g_world.tile_info[e].vibes;
                 if (!zone_entry_is_empty(e) && w != 0)
                     realm_influence(x, y, w, -w, false);
                 break;
@@ -1067,11 +1067,11 @@ void realm_milestones(void)
     }
     uint32_t t = 500000000;
     do {
-        if (pop >= t && g_state.unk_5f4cd0[0][0] == 0 && (g_state.unk_63042c & 1u << (c & 31)) == 0) {
+        if (pop >= t && g_state.doom_walkers[0].plane == 0 && (g_state.unk_63042c & 1u << (c & 31)) == 0) {
             news((unsigned)c * 2 + 900);
             g_state.unk_63042c |= 1u << (c & 31);
             if (d >= 0)
-                g_state.unk_5f746c |= 5u << (d & 31);
+                g_state.bad_things_enabled |= 5u << (d & 31);
             g_sim.milestone_shown = 1;
             return;
         }
@@ -1088,7 +1088,7 @@ void realm_mark_special_site(unsigned i)
     i &= 0xff;
     if (i >= 10)
         return;
-    uint8_t x = g_build.special_pos[i][0], y = g_build.special_pos[i][1];
+    uint8_t x = g_build.special_pos[i].x, y = g_build.special_pos[i].y;
     if (x < 100 && y < 100 && (cell_get(x, y) & 2) == 0) {
         cell_set_flags(x, y, 2);
         mapobj_place(x, y, (int)i, 1, 6, g_world.plane, 4, 0xc1);
@@ -1270,14 +1270,14 @@ void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t 
         int a[7];
         int sum = 0, vmin = 65000, vmax = -65000, imin = 0, imax = 0;
         for (int s = 0; s < 7; s++) {
-            int lvl = -(int)(int8_t)sec->sin[s];
+            int lvl = -sec->sin[s];
             int r1 = crt_rand(), r2 = crt_rand(), r3 = crt_rand();
             int v = (r1 & 0x7f) + (r2 & 0x7f) + r3 % 17 + lvl - 0x87;
             if (v > 0x7f)
                 v = 0xfe - v;
             if (v < -0x7f)
                 v = -0xfe - v;
-            a[s] = (int)g_state.unk_593260[g_state.unk_593240[s] % 7][1] * v;
+            a[s] = g_state.sin_weights[g_state.rank_kind[s] % 7].weight * v;
             sum += a[s];
             if (vmax < a[s])
                 vmax = a[s], imax = s;
@@ -1296,7 +1296,7 @@ void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t 
                 hist_add(GS_PLANE_HEAVEN, imin, p, vmin < 1 ? abs(vmin / 0x421) : 0, count);
             }
         } else if (fate == 3 || (fate == 2 && sum > 0)) {
-            k = g_state.unk_593240[0];
+            k = g_state.rank_kind[0];
             plane = GS_PLANE_HELL;
             for (int s = 0; s < 7; s++)
                 hist_add(GS_PLANE_HELL, s, p, a[s] < 1 ? 0 : a[s] / 0x421, count);
@@ -1305,7 +1305,7 @@ void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t 
                 g_state.unk_5fa660[p & 3] += count;
             }
         } else if (fate == 4 || fate == 2) {
-            k = g_state.unk_593240[6];
+            k = g_state.rank_kind[6];
             plane = GS_PLANE_HEAVEN;
             for (int s = 0; s < 7; s++)
                 hist_add(GS_PLANE_HEAVEN, s, p, a[s] < 1 ? abs(a[s] / 0x421) : 0, count);
@@ -1314,7 +1314,7 @@ void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t 
                 g_state.unk_5fa660[p & 3] += count;
             }
         } else {
-            k = g_state.unk_593240[0];
+            k = g_state.rank_kind[0];
             plane = GS_PLANE_HELL;
             for (int s = 0; s < 7; s++) {
                 int b3 = a[s] < 1 ? abs(a[s] / 0x421) : 0;
@@ -1323,8 +1323,7 @@ void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t 
                 hist_add(GS_PLANE_HEAVEN, s, p, b3, count);
             }
             if (stat == 5) {
-                int i = vmin < 1 ? 7 + imin : imin; /* 0x6303ec / 0x6303d0, flat [7][2] */
-                g_state.unk_6303d0[i >> 1][i & 1] += count;
+                g_state.reincarnation_mix[vmin < 1 ? 7 + imin : imin] += count;
                 g_state.unk_5fa660[p & 3] += count;
             }
         }

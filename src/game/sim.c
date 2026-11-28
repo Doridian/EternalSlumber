@@ -90,7 +90,7 @@ static void clear_ledger(PlaneStats *r)
 }
 
 /* the cost per SOUL of the soul rate: mul_div_round(rate, 0x100, n) */
-static uint32_t per_soul(uint32_t n) { return mul_div_round(g_state.unk_630430, 0x100, n); }
+static uint32_t per_soul(uint32_t n) { return mul_div_round(g_state.soul_rate, 0x100, n); }
 
 /* ---- The real-time timers of sim_update ---------------------------------------- */
 
@@ -103,7 +103,7 @@ static void freeze_timer(int plane)
     uint32_t *t = hell ? &g_sim.t_freeze : &g_sim.t_blues;
     int maxwait = hell ? 0x9c4 : 2000;
     if (r->unk_80fa != 0 && !g_sim.paused) {
-        g_state.unk_5b2f5c = 0;
+        g_state.quiet_years = 0;
         if (r->unk_80f9 < r->unk_80fa) {
             uint32_t now = sim_clock_ms();
             if ((uint32_t)rand_range(500, maxwait) < now - *t) {
@@ -134,7 +134,7 @@ static void freeze_timer(int plane)
                                 "The natural perkiness of Heaven has chased the Blues away!", "&Keen!");
                     *due = 0;
                 }
-                g_state.unk_5b2f61 &= hell ? 0xf7 : 0xfb;
+                g_state.bad_things_active &= hell ? 0xf7 : 0xfb;
                 r->unk_80f9 = 0;
                 sound_unload(hell ? 0x10007 : 0x1000b);
                 sound_unload(hell ? 0x10008 : 0x1000c);
@@ -152,7 +152,7 @@ static void flock_timer(uint32_t now, int bitn)
 {
     bool birds = bitn == 0;
     uint32_t *t = birds ? &g_sim.t_birds : &g_sim.t_bats;
-    if ((g_state.unk_5b2f61 & (1u << bitn)) == 0 || g_sim.paused) {
+    if ((g_state.bad_things_active & (1u << bitn)) == 0 || g_sim.paused) {
         *t = now;
         return;
     }
@@ -163,13 +163,13 @@ static void flock_timer(uint32_t now, int bitn)
     PlaneStats *r = realm_cur();
     if (r->unk_80fc == 0) {
         g_build.map_dirty = 1;
-        g_state.unk_5b2f61 &= (uint8_t)~(1u << bitn);
+        g_state.bad_things_active &= (uint8_t)~(1u << bitn);
         if (birds)
             message("Coo coo ka chu...", "The Birds of Paradise have flown the coop!", "&Yay!");
         else
             message("It's over, bat-chum...", "The Bats Out Of Hell have fluttered away!", "&Hep!");
     } else {
-        g_state.unk_5b2f5c = 0;
+        g_state.quiet_years = 0;
     }
     r->unk_80fc = 0;
 }
@@ -218,11 +218,11 @@ static void year_end(void)
     g_state.unk_593250 = 0;
     economy_random_bad_things();
     if (bignum_less(g_state.pennies, 0)) {
-        g_state.unk_593247++;
-        if ((int8_t)g_state.unk_593247 > '2' && g_state.unk_5f4cd0[0][0] == 0)
+        g_state.red_years++;
+        if (g_state.red_years > '2' && g_state.doom_walkers[0].plane == 0)
             badthings_bankruptcy();
     } else {
-        g_state.unk_593247 = 0;
+        g_state.red_years = 0;
     }
     if (hl->unk_80fb != 0)
         hl->unk_80fb--;
@@ -232,11 +232,11 @@ static void year_end(void)
     hook(g_sim_hooks.advisor_update);
     if (hl->unk_7ff0[RW_SURPLUS] > 100000 && he->unk_7ff0[RW_IMPORTED] + he->unk_7ff0[RW_TRAINED] < 10000 &&
         he->unk_7ff0[RW_SURPLUS] > 100000 && hl->unk_7ff0[RW_IMPORTED] + hl->unk_7ff0[RW_TRAINED] < 10000 &&
-        (g_state.unk_63042c & 0x40000000) == 0 && g_state.unk_5f4cd0[0][0] == 0) {
+        (g_state.unk_63042c & 0x40000000) == 0 && g_state.doom_walkers[0].plane == 0) {
         news(0x36d);
         g_state.unk_63042c |= 0x40000000;
     }
-    if ((int32_t)g_state.unk_63048c >= 0)
+    if (g_state.scenario_pos >= 0)
         scenario_event_step();
     g_state.year++;
     g_state.sim_phase = 0;
@@ -283,7 +283,7 @@ static void run_phase(int speed)
         g_state.planet_deaths_last = g_state.planet_deaths;
         g_state.planet_deaths = 0;
         g_state.sim_phase = 100;
-        g_state.unk_626598 = 0;
+        g_state.lost_souls_next = 0;
         he->unk_8113 = 0;
         hl->unk_8113 = 0;
         he->unk_8123 = 0;
@@ -363,12 +363,12 @@ static void run_phase(int speed)
             break;
         }
         g_sim.step_count = 0;
-        g_state.lost_souls = g_state.unk_626598;
+        g_state.lost_souls = g_state.lost_souls_next;
         phase_done(60);
         he->unk_8117 = he->unk_8113 ? per_soul(he->unk_8113) * 2 : 0;
         hl->unk_8117 = hl->unk_8113 ? per_soul(hl->unk_8113) * 2 : 0;
-        if (g_state.unk_626598 != 0) {
-            uint32_t v = per_soul(g_state.unk_626598);
+        if (g_state.lost_souls_next != 0) {
+            uint32_t v = per_soul(g_state.lost_souls_next);
             bignum_sub(&g_state.pennies, v * 2);
             g_state.unk_5f7ed4 += v * 2;
         }
@@ -396,11 +396,11 @@ static void run_phase(int speed)
             realm_vibes_update();
             realm_happiness_update();
         }
-        g_state.unk_630430 = sim_soul_rate();
-        if (g_state.unk_630430 > 0x9ff)
-            g_state.unk_630430 = 0xa00;
-        if (g_state.unk_630430 < 0xe)
-            g_state.unk_630430 = 0xd;
+        g_state.soul_rate = sim_soul_rate();
+        if (g_state.soul_rate > 0x9ff)
+            g_state.soul_rate = 0xa00;
+        if (g_state.soul_rate < 0xe)
+            g_state.soul_rate = 0xd;
         g_sim.happiness_sum = 0;
         g_sim.milestone_shown = 0;
         karma_rail_check();
@@ -469,7 +469,7 @@ void sim_update(int speed)
         select_plane(GS_PLANE_MIDDLE);
         karma_trains_tick();
     }
-    if (g_state.unk_5f4cd0[0][0] != 0 && !g_sim.paused && speed != 0 &&
+    if (g_state.doom_walkers[0].plane != 0 && !g_sim.paused && speed != 0 &&
         (now = sim_clock_ms()) - g_sim.t_badthings > 0xf0) {
         g_build.map_dirty = 1;
         g_sim.t_badthings = now;
@@ -548,8 +548,8 @@ uint32_t sim_soul_rate(void)
             c >>= 1;
         return c;
     }
-    g_state.unk_638690 = g_sim.happiness_sum / g_state.unk_593250;
-    uint32_t avg = g_state.unk_638690;
+    g_state.happiness_avg = g_sim.happiness_sum / g_state.unk_593250;
+    uint32_t avg = g_state.happiness_avg;
     uint32_t mid = ((hi - lo) >> 1) + lo;
     c = hi;
     if (avg < 0x80) {
@@ -568,22 +568,22 @@ uint32_t sim_soul_rate(void)
 /* 0x448594 */
 void scenario_event_step(void)
 {
-    int32_t i = (int32_t)g_state.unk_63048c;
-    if (g_state.unk_57e160 != 0) {
-        g_state.unk_57e160--;
+    int32_t i = g_state.scenario_pos;
+    if (g_state.scenario_wait != 0) {
+        g_state.scenario_wait--;
         return;
     }
     if (i < 0 || i + 1 >= (int32_t)sizeof g_state.scenario_commands) {
-        g_state.unk_63048c = 0xffffffffu;
+        g_state.scenario_pos = -1;
         return;
     }
     char ch = g_state.scenario_commands[i];
     char arg = g_state.scenario_commands[i + 1];
-    g_state.unk_63048c = (uint32_t)(i + 1);
+    g_state.scenario_pos = i + 1;
     switch (ch) {
     case 'D':
     case 'd':
-        g_state.unk_63048c = (uint32_t)(i + 2);
+        g_state.scenario_pos = i + 2;
         bad_thing_start(arg - '1');
         break;
     case 'F':
@@ -595,11 +595,11 @@ void scenario_event_step(void)
         break;
     case 'W':
     case 'w':
-        g_state.unk_57e160 = (uint32_t)(int32_t)(arg - '0');
-        g_state.unk_63048c = (uint32_t)(i + 2);
+        g_state.scenario_wait = (uint32_t)(int32_t)(arg - '0');
+        g_state.scenario_pos = i + 2;
         break;
     default:
-        g_state.unk_63048c = 0xffffffffu;
+        g_state.scenario_pos = -1;
         break;
     }
 }

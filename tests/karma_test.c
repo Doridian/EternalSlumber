@@ -224,11 +224,11 @@ static int live_cars(void)
 
 static int g_off_rails;
 
-static void check_cars(const MapObjectRec *before, int *moves, int *bad_moves)
+static void check_cars(const MapObject *before, int *moves, int *bad_moves)
 {
     world_select_plane(GS_PLANE_MIDDLE);
     for (int i = 1; i < GS_MAP_OBJECTS; i++) {
-        const MapObjectRec *o = &g_state.objects[i];
+        const MapObject *o = &g_state.objects[i];
         if (o->plane != 2 || o->set != 16)
             continue;
         if (o->x >= 0 && o->y >= 0 && o->x < 100 && o->y < 100) {
@@ -240,7 +240,7 @@ static void check_cars(const MapObjectRec *before, int *moves, int *bad_moves)
             if (s != 16 && s != 17 && s != 18)
                 g_off_rails++;
         }
-        const MapObjectRec *b = &before[i];
+        const MapObject *b = &before[i];
         if (b->plane == 2 && b->set == 16 && (b->x != o->x || b->y != o->y)) {
             int d = abs(o->x - b->x) + abs(o->y - b->y);
             (*moves)++;
@@ -267,7 +267,7 @@ static void run_trains(int ticks)
                 spawned += after - before;
         }
         for (int k = 0; k < 4; k++) {
-            MapObjectRec prev[GS_MAP_OBJECTS];
+            MapObject prev[GS_MAP_OBJECTS];
             memcpy(prev, g_state.objects, sizeof prev);
             mapobj_frame(1);
             check_cars(prev, &moves, &bad_moves);
@@ -356,7 +356,7 @@ static uint8_t *run_years(int years, size_t *len)
     printf("  %d years: %d sim_update calls, %" PRIu64 " SOULs boarded at stations (%" PRIu64
            " counted), %d objects alive, boats %u, Karma average %u\n",
            years, calls, souls_stats.walk_stations, at_stations, GS_MAP_OBJECTS - 1 - mapobj_free_count(),
-           g_state.boat_count, g_state.unk_5c6678);
+           g_state.boat_count, g_state.karma_history_avg);
     return savegame_save_mem(&g_state, len);
 }
 

@@ -594,7 +594,7 @@ void news_popup_show(unsigned id, int arg, uint32_t timeout_ms)
         help_balloon_show(bx, by, bw, text, false, false);
         bool play = true;
         if (item->bit) {
-            play = (g_state.unk_638668 & item->bit) == 0;
+            play = (g_state.special_sites & item->bit) == 0;
             if (play) {
                 g_popup_music = item->theme;
                 music(item->theme);

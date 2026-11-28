@@ -720,7 +720,7 @@ static const StoryTemplate k_stories[18] = {
 /* ---- the expander -------------------------------------------------------- */
 
 typedef struct Ctx {
-    const Rec26 *t;
+    const SoulTracker *t;
     uint32_t seed;
     char *end; /* the output buffer's last byte (kept for the NUL) */
 } Ctx;
@@ -777,13 +777,13 @@ static char *expand_group(Ctx *c, const WordGroup *g, unsigned i, char *dst)
 }
 
 /* 0x47cd0f: the zone kind a story is about */
-static unsigned story_kind(const Rec26 *t)
+static unsigned story_kind(const SoulTracker *t)
 {
-    if (t->unk_00[0] == 0)
+    if (t->state == 0)
         return 0;
-    if (t->unk_0c == 0)
-        return bits(t->unk_08, 26, 4) % 7;
-    return sim_zone_kind(t->unk_00[2] % GS_MAP_W, t->unk_00[3] % GS_MAP_H);
+    if (t->temporary == 0)
+        return bits(t->seed, 26, 4) % 7;
+    return sim_zone_kind(t->cell_x % GS_MAP_W, t->cell_y % GS_MAP_H);
 }
 
 /* 0x47cd8a (BS): a good deed of the story's kind. The original indexes
@@ -791,7 +791,7 @@ static unsigned story_kind(const Rec26 *t)
  * 8-14 run on into k_bad_deeds. */
 static char *best_deed(Ctx *c, char *dst)
 {
-    if (c->t->unk_00[0] == 0)
+    if (c->t->state == 0)
         return dst;
     unsigned k = story_kind(c->t);
     const WordGroup *g = k < 7 ? &k_good_deeds[k] : k >= 8 && k < 15 ? &k_bad_deeds[k - 8] : NULL;
@@ -801,9 +801,9 @@ static char *best_deed(Ctx *c, char *dst)
 /* 0x47ce2d (WS): a bad deed of another kind */
 static char *worst_sin(Ctx *c, char *dst)
 {
-    if (c->t->unk_00[0] == 0)
+    if (c->t->state == 0)
         return dst;
-    unsigned k = (c->t->unk_0c == 0 ? bits(c->seed, 27, 4) : bits(c->seed, 13, 4)) % 7;
+    unsigned k = (c->t->temporary == 0 ? bits(c->seed, 27, 4) : bits(c->seed, 13, 4)) % 7;
     if (story_kind(c->t) == k)
         k = (k + 1) % 7;
     return expand_group(c, &k_bad_deeds[k], bits(c->seed, 7, 4), dst);
@@ -812,7 +812,7 @@ static char *worst_sin(Ctx *c, char *dst)
 /* 0x47cf66 (FB) */
 static char *good_habit(Ctx *c, char *dst)
 {
-    if (c->t->unk_00[0] == 0)
+    if (c->t->state == 0)
         return dst;
     unsigned k = bits(c->seed, 20, 2) % 7;
     return expand_group(c, &k_good_deeds[k], bits(c->seed, 1, 4), dst);
@@ -821,7 +821,7 @@ static char *good_habit(Ctx *c, char *dst)
 /* 0x47d018 (FW) */
 static char *bad_habit(Ctx *c, char *dst)
 {
-    if (c->t->unk_00[0] == 0)
+    if (c->t->state == 0)
         return dst;
     unsigned a = bits(c->seed, 20, 2) % 7, b = bits(c->seed, 23, 2) % 7;
     if (a == b)
@@ -1113,7 +1113,7 @@ static char *expand(Ctx *c, const char *src, char *dst)
         case CODE('R', 'A'):
             dst = put(
                 c, dst,
-                (c->t->unk_10 == GS_PLANE_HELL ? "Hell" /* 0x66aa98 */ : "Heaven" /* 0x66aaa0 */)); /* Hell / Heaven */
+                (c->t->plane == GS_PLANE_HELL ? "Hell" /* 0x66aa98 */ : "Heaven" /* 0x66aaa0 */)); /* Hell / Heaven */
             break;
         case CODE('Q', 'O'):
             dst = expand_group(c, &k_quotes, bits(c->seed, 15, 4), dst);
@@ -1159,16 +1159,16 @@ static void story_template(const StoryTemplate *t, uint32_t seed, char *out, siz
 }
 
 /* 0x47adea, the text */
-size_t soulview_describe(const Rec26 *t, char *out, size_t size)
+size_t soulview_describe(const SoulTracker *t, char *out, size_t size)
 {
     if (size == 0)
         return 0;
     out[0] = 0;
-    if (t->unk_00[0] == 0 || size < 2)
+    if (t->state == 0 || size < 2)
         return 0;
     char tmpl[2048];
-    story_template(&k_stories[bits(t->unk_08, 0, 5) % 18], t->unk_08, tmpl, sizeof tmpl);
-    Ctx c = {t, t->unk_08, out + size - 1};
+    story_template(&k_stories[bits(t->seed, 0, 5) % 18], t->seed, tmpl, sizeof tmpl);
+    Ctx c = {t, t->seed, out + size - 1};
     g_off = 0;
     g_cap = 1;
     g_adj = 0;

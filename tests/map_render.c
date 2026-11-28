@@ -497,7 +497,7 @@ static void effects_sheet(void)
     fill(s, BG);
     uint32_t cells[MW * MW];
     uint8_t objmap[MW * MW];
-    MapObject objs[MAP_OBJECTS];
+    MapObject objs[GS_MAP_OBJECTS];
     memset(objs, 0, sizeof objs);
     /* a heaven building (set 16, entry 0x48: 2x2) */
     unsigned slot = 15, index = 0;
@@ -532,7 +532,8 @@ static void effects_sheet(void)
                 unsigned other = ei + 1;
                 while (other < 112 && entry_size(es, other) != n)
                     other++;
-                objs[1] = (MapObject){3, 1, (int8_t)n, 0, 0, (int8_t)n, (uint8_t)es, (uint8_t)(other - 1), 5};
+                objs[1] = (MapObject){.plane = 3, .x = 1, .y = (int8_t)n, .size = (int8_t)n, .set = (uint8_t)es,
+                                      .frame = (uint8_t)(other - 1), .fade = 5};
                 for (int i = 0; i < MW * MW; i++) {
                     if (cell_word_strip(cells[i]) == 0)
                         cells[i] &= ~CELL_OBJECT;
@@ -825,7 +826,6 @@ static void siphon_sheet(void)
  * incremental picture and a full repaint of the same state, and a 1:1
  * crop around a train. */
 
-static MapObject g_mobj[MAP_OBJECTS];
 static struct {
     GfxSurface *s;
     MapView v;
@@ -836,10 +836,6 @@ static struct {
 
 static void sync_objects(void)
 {
-    for (int i = 0; i < MAP_OBJECTS; i++) {
-        const MapObjectRec *o = &g_state.objects[i];
-        g_mobj[i] = (MapObject){o->plane, o->x, o->y, o->dx, o->dy, o->size, o->set, o->frame, o->fade};
-    }
     for (int pl = 1; pl <= 3; pl++)
         g_ov.planes.plane[pl].flags = g_build.view_flags[pl] | MAPVIEW_F_GRID;
 }
@@ -889,7 +885,7 @@ static void ov_paint(GfxSurface *s, MapView *v)
 static void crop_object(const char *stem, int set, const char *what)
 {
     for (int i = 1; i < GS_MAP_OBJECTS; i++) {
-        const MapObjectRec *o = &g_state.objects[i];
+        const MapObject *o = &g_state.objects[i];
         if (o->set != set || o->plane < 1 || o->plane > 3 || o->x < 0 || o->x > 99 || o->y < 0 || o->y > 99)
             continue;
         GfxSurface *c = gfx_surface_create(640, 400);
@@ -897,7 +893,7 @@ static void crop_object(const char *stem, int set, const char *what)
         MapView v;
         view_init(&v, c, 0, 0);
         v.plane = 0;
-        v.objects = g_mobj;
+        v.objects = g_state.objects;
         int sx = (o->x - o->y + 99) * 16, sy = (o->x + o->y) * 8;
         g_ov.planes.scroll_y = -g_ov.planes.plane[o->plane].y_offset - sy + 200;
         map_view_select_plane(&v, &g_ov.planes, o->plane);
@@ -948,7 +944,7 @@ static void render_objects(const char *path)
     g_ov.s = gfx_surface_create(sw, sh);
     view_init(&g_ov.v, g_ov.s, zoom, 0);
     g_ov.v.plane = 0;
-    g_ov.v.objects = g_mobj;
+    g_ov.v.objects = g_state.objects;
     g_ov.b = (GfxRect){0, sw - 1, 0, sh - 1};
     sync_objects();
     map_view_select_plane(&g_ov.v, &g_ov.planes, 3);
@@ -986,7 +982,7 @@ static void render_objects(const char *path)
     MapView v;
     view_init(&v, full, zoom, 0);
     v.plane = 0;
-    v.objects = g_mobj;
+    v.objects = g_state.objects;
     map_view_select_plane(&v, &g_ov.planes, 3);
     ov_paint(full, &v);
     long diff = 0;

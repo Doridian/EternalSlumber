@@ -46,6 +46,11 @@ static inline int64_t bignum_value(Bignum b)
     return -(int64_t)((uint64_t)(uint32_t)(-(b.hi + 1)) << 32 | b.lo);
 }
 
+/* A map cell, as the original's byte pairs {x, y} store it. */
+typedef struct {
+    uint8_t x, y;
+} CellXY;
+
 /* ---- Header ------------------------------------------------------------- */
 
 /* Save format versions ("ALSV" + 4 ASCII digits). ALIFE.EXE writes 7300 and
@@ -187,31 +192,88 @@ typedef struct PlanetSector {
      * OPRA, OCRA (sum ~255); ALF/RALF and SUMA/SUSA pairs (sum 255). */
     uint8_t tenet[9];
     uint8_t soul_frac[16];      /* +0x10: share of deaths per SOUL belief type (0x4aaca0) */
-    uint8_t sin[7];             /* +0x20: int8 sin (< 0) / virtue (> 0) level per pair */
+    int8_t sin[7];              /* +0x20: sin (< 0) / virtue (> 0) level per pair */
     uint8_t terrain;            /* +0x27: 0 land, 1 water, 2 arctic */
     uint8_t height;             /* +0x28: land elevation (mountains >= 3) */
     uint8_t flags;              /* +0x29: 1 flooded, bit 7 lowered by the flood */
 } PlanetSector;
 
 /* 0x64e5f0: map objects, the sprites moving over the map (docs/map.md;
- * gfx/map_view.h MapObject is the renderer's view of the same record). */
-typedef struct MapObjectRec {
+ * game/mapobj.c moves them, gfx/map_view.c and gfx/map_objects.c draw them),
+ * covering size x size cells whose objmap byte holds the slot << 2. */
+typedef struct MapObject {
     uint8_t plane;              /* +0x00: 0 = free */
     int8_t x, y;                /* +0x01, +0x02: origin cell */
     int8_t dx, dy;              /* +0x03, +0x04: step */
-    int8_t size;                /* +0x05 */
+    int8_t size;                /* +0x05: footprint (negative while hidden) */
     uint8_t set;                /* +0x06: tile set slot */
     uint8_t frame;              /* +0x07: entry - 1 */
     uint8_t first_frame;        /* +0x08 */
     uint8_t delay, delay_reset; /* +0x09, +0x0a: frame delay */
     uint32_t set_mask;          /* +0x0b */
-    uint8_t fade;               /* +0x0f */
+    uint8_t fade;               /* +0x0f: 0..10, cross-fade with the building underneath */
     uint8_t unk_10, unk_11;
     uint8_t priority;           /* +0x12 */
     uint32_t flags;             /* +0x13 */
-} MapObjectRec;
+} MapObject;
 
-#define GS_MAP_OBJECTS 63
+#define GS_MAP_OBJECTS 63 /* slot 0 unused */
+
+/* 0x64e500: the animated map cells (mapobj_place 0x4edf31 adds one,
+ * mapobj_animate_cells 0x4ee088 steps them): the cell's tile entry runs
+ * from first_entry through first_entry + entries - 1. */
+#define GS_ANIM_CELLS 25
+typedef struct AnimCell {
+    uint8_t plane;              /* +0x0: 0 = free */
+    int8_t x, y;                /* +0x1, +0x2: the cell */
+    int8_t redraw_size;         /* +0x3: area redrawn around it */
+    uint8_t first_entry;        /* +0x4: tile entry index of the first frame */
+    uint8_t entries;            /* +0x5: frames */
+    uint8_t delay, countdown;   /* +0x6, +0x7: steps per frame, steps left */
+    /* +0x8: ANIM_* (1 once, 4 back and forth, 8 going back, 0x40 also
+     * while stopped, 0x80 clear CELL_TINT at the end) */
+    uint8_t flags;
+} AnimCell;
+enum {
+    ANIM_ONCE = 0x01,
+    ANIM_KEEP_COUNTDOWN = 0x02, /* mapobj_place: leave the countdown */
+    ANIM_PINGPONG = 0x04,
+    ANIM_BACK = 0x08,
+    ANIM_ALWAYS = 0x40,
+    ANIM_CLEAR_TINT = 0x80
+};
+
+/* A map direction: walk_dirs (0x5f25b0, SOUL road walks) and karma_dirs
+ * (0x630410, Karma trains) are four of them, shuffled each year; n is the
+ * direction's index in the initial order (never read). */
+typedef struct MapDir {
+    int8_t dx, dy;              /* +0x0, +0x1 */
+    uint8_t n;                  /* +0x2 */
+} MapDir;
+
+/* A building the Handbasket (0x5bb0b0) or the Nose (0x593200) carries off
+ * to the other realm (game/badthings.h). */
+typedef struct Loot {
+    uint8_t set;                /* +0x0: tile set, 0 = none; saved ver > 7149 */
+    int8_t entry;               /* +0x1: tile entry index */
+    int8_t size;                /* +0x2: footprint */
+} Loot;
+
+/* 0x5f4cd0: the bankruptcy's walkers (badthings_bankruptcy 0x444d23;
+ * only walker 0 moves, badthings_doom_step 0x4442dd). */
+typedef struct DoomWalker {
+    uint8_t plane;              /* +0x0: 0 = no bankruptcy in progress */
+    int8_t x, y;                /* +0x1, +0x2 */
+    int8_t dx, dy;              /* +0x3, +0x4 */
+    uint8_t steps;              /* +0x5: steps left in this direction */
+} DoomWalker;
+
+/* 0x593260: the sins' weights in the afterlife choice of dying EMBOs
+ * (realm_souls_from_planet 0x445785; the status bar's bars, 0x446dc5). */
+typedef struct SinWeight {
+    uint8_t sin;                /* +0x0: its index (never read) */
+    uint8_t weight;             /* +0x1: 0x0f..0xff, rolled by game_reset_world */
+} SinWeight;
 
 /* 0x59cf10 soul_groups: 0x2000 SOUL groups of 11 bytes. Road cells refer
  * to one by index (sim cell u32 at +1, high 16 bits: soul_group_get/set
@@ -220,7 +282,7 @@ typedef struct MapObjectRec {
 typedef struct SoulGroup {
     uint32_t count;             /* +0x0: SOULs in the group; 0 = free */
     uint16_t mask;              /* +0x4: categories held (bits 0-15, game/souls.h) */
-    uint32_t next;              /* +0x6: chained group (int32; <= 0 ends the chain) */
+    int32_t next;               /* +0x6: chained group (<= 0 ends the chain) */
     uint8_t age;                /* +0xa: years on the roads, capped at 0xfe */
 } SoulGroup;
 
@@ -228,12 +290,13 @@ typedef struct SoulGroup {
  * of 0x72 bytes (18 before version 7130): series k * 3 + scale, scale 0
  * the last 25 years, 1 one point per 20 years, 2 one per 400 years
  * (graph_history_update 0x4154ab). */
-typedef struct Rec72 {
-    uint32_t v[25];             /* +0x00: int32 samples, oldest first, >> shift */
-    uint32_t min, max;          /* +0x64, +0x68: int32 range of v[0..count-1] */
-    uint8_t count, unk_6d;      /* +0x6c: samples used (int8, <= 25) */
+typedef struct HistorySeries {
+    int32_t v[25];              /* +0x00: samples, oldest first, >> shift */
+    int32_t min, max;           /* +0x64, +0x68: range of v[0..count-1] */
+    int8_t count;               /* +0x6c: samples used (<= 25) */
+    uint8_t unk_6d;
     uint32_t shift;             /* +0x6e: samples are value >> shift; ver > 7124 */
-} Rec72;
+} HistorySeries;
 
 /* 0x6399d0 and 0x639480: two summary records read by the graph views
  * (0x4113ca budget graph, 0x415d87, 0x412362). All fields ver > 7160. */
@@ -254,53 +317,68 @@ typedef struct GraphSummary {
 
 /* The planet (Earth) view module (block written by 0x495300). */
 /* Divine influence still spreading, one list per Planetview mode (game/planet.c). */
-typedef struct PlanetRecA { uint32_t x, y; uint16_t v[7]; } PlanetRecA; /* 0x4f4030 / 0x5068b8: artist, int16 per sin */
-typedef struct PlanetRecB { uint32_t x, y; uint16_t v[9]; } PlanetRecB; /* 0x518d50 / 0x506438: famous person, int16 per tenet */
+typedef struct PlanetRecA { uint32_t x, y; int16_t v[7]; } PlanetRecA; /* 0x4f4030 / 0x5068b8: artist, per sin */
+typedef struct PlanetRecB { uint32_t x, y; int16_t v[9]; } PlanetRecB; /* 0x518d50 / 0x506438: famous person, per tenet */
 typedef struct PlanetRecC { uint32_t x, y; uint8_t left, initial; } PlanetRecC; /* 0x4f4238 / 0x518cf0 / 0x4f3fe8: scientist */
+
+/* A sector's migration this year (planet_sector_step / planet_tech_step). */
+typedef struct PlanetMigration {
+    int32_t people;             /* +0x0: EMBOs moved in (< 0: out) */
+    int32_t tech;               /* +0x4: tech levels brought in by migrants */
+} PlanetMigration;
 
 typedef struct PlanetState {
     uint32_t map_size;          /* 0x66c7e8 */
     uint8_t *map;               /* 0x66c7e4: map_size bytes, bit-packed terrain/inhabitants; owned */
     uint8_t disaster;           /* 0x66c8dc: last disaster (0..9, 100 flood), 0xff none, 0 after the flood */
     uint32_t disaster_year;     /* 0x66c8e0 */
-    uint16_t belief_drift;      /* 0x66c8cc: int16, RALF drift applied last year, ver > 7011 */
+    int16_t belief_drift;       /* 0x66c8cc: RALF drift applied last year, ver > 7011 */
     uint8_t n_a, n_b, n_c;      /* 0x66c8d0, 0x66c8d4, 0x66c8d8 */
     PlanetRecA rec_a[256];      /* used up to 64 */
     PlanetRecB rec_b[256];
     PlanetRecC rec_c[256];
     uint8_t sector_row, tech_row; /* 0x66c8c0, 0x66c8c4: incremental pass cursors, ver > 7194 */
-    /* 0x506c40, ver > 7194; saved j-major: [x][y] {int32 migration this
-     * year, int32 tech levels brought in by migrants} */
-    uint32_t grid[64][32][2];
-    uint32_t sin_acc[0x3800];   /* 0x50acf0: int32 [x][y][7] sin influence pending */
-    uint32_t tenet_acc[0x4800]; /* 0x4f4438: int32 [x][y][9] tenet influence pending */
+    PlanetMigration migration[64][32]; /* 0x506c40: [x][y], ver > 7194; saved y-major */
+    int32_t sin_acc[64][32][7];   /* 0x50acf0: [x][y] sin influence pending */
+    int32_t tenet_acc[64][32][9]; /* 0x4f4438: [x][y] tenet influence pending */
     uint32_t tech_year;         /* 0x66c8e4: year of the last tech advance, ver > 7100 */
     uint8_t tech_best;          /* 0x66c8e8: highest tech reached (announced), ver > 7204 */
     uint32_t coastal_pop;       /* 0x66c8c8: EMBOs in coastal sectors, ver > 7166 */
-    uint8_t sin_avg[7];         /* 0x4f4028: int8 planet average per sin, ver > 7219 */
-    uint32_t sin_sum[7];        /* 0x4f3f90: int32 sums for it, ver > 7219 */
+    int8_t sin_avg[7];          /* 0x4f4028: planet average per sin, ver > 7219 */
+    int32_t sin_sum[7];         /* 0x4f3f90: population-weighted sums for it, ver > 7219 */
     uint32_t pop_k;             /* 0x66c89c: the weight (EMBOs / 1000), ver > 7219 */
 } PlanetState;
 
-/* 0x4f33f8: 10 records of 0x26 bytes (block written by 0x478d50); the
- * selected one's +1 byte picks a pressed button in window 0x66481c. */
-typedef struct Rec26 {
-    uint8_t unk_00[8];
-    uint32_t unk_08, unk_0c;
-    uint8_t unk_10, unk_11, unk_12;
-    uint32_t unk_13, unk_17;
-    uint8_t unk_1b;
-    uint32_t unk_1c;
-    uint16_t unk_20;
-    uint8_t unk_22, unk_23;
-    uint8_t unk_25;             /* +0x24 is not saved */
-} Rec26;
+/* 0x4f33f8: the SOULs followed in the Soulview (game/soultrack.h), 10
+ * records of 0x26 bytes (block written by 0x478d50). */
+typedef struct SoulTracker {
+    uint8_t state;              /* +0x00: TRACK_* */
+    uint8_t tracking;           /* +0x01: walker shown on the map (the Soulview's Track button) */
+    uint8_t cell_x, cell_y;     /* +0x02, +0x03: the cell clicked */
+    uint8_t origin_x, origin_y; /* +0x04, +0x05: its building's origin */
+    uint8_t walker_x, walker_y; /* +0x06, +0x07: walker position */
+    uint32_t seed;              /* +0x08: name, face, life story */
+    /* +0x0c: temporary resident, else permanent (the Soulview's labels say
+     * the opposite, as in the original) */
+    uint32_t temporary;
+    uint8_t plane;              /* +0x10 */
+    uint8_t zone_kind;          /* +0x11 */
+    uint8_t belief;             /* +0x12: planet belief 0..15 */
+    uint32_t time_left;         /* +0x13: in the building (years x the building's steps) */
+    uint32_t group;             /* +0x17: SOUL group while walking */
+    int8_t category;            /* +0x1b: SOUL category (game/souls.h), -1 reincarnate */
+    uint32_t changed_year;      /* +0x1c: year of the last change */
+    uint16_t road_cells;        /* +0x20: road cells walked */
+    uint8_t set, index;         /* +0x22, +0x23: tile set / entry index of the building */
+    uint8_t age_bucket;         /* +0x25 (+0x24, the map object under the walker, is not saved) */
+} SoulTracker;
 
-typedef struct Block26 {
-    uint8_t selected;           /* 0x664810 */
-    uint8_t unk_664808, unk_66480c;
-    Rec26 rec[10];
-} Block26;
+typedef struct SoulTrackers {
+    uint8_t selected;           /* 0x664810: the record the Soulview shows */
+    uint8_t n_used;             /* 0x664808: records in use */
+    uint8_t n_walking;          /* 0x66480c: records walking */
+    SoulTracker rec[10];
+} SoulTrackers;
 
 /* ---- The whole state ------------------------------------------------------ */
 
@@ -309,42 +387,53 @@ typedef struct GameState {
     MapPlaneState plane[4];         /* [1] Hell, [2] middle, [3] Heaven; [0] unused */
 
     PlanetSector sectors[64][32];   /* 0x57e1c0 planet_sectors, [x][y] */
-    uint8_t unk_64e500[25][9];      /* 0x64e500 */
-    MapObjectRec objects[GS_MAP_OBJECTS];
+    AnimCell anim_cells[GS_ANIM_CELLS]; /* 0x64e500 */
+    MapObject objects[GS_MAP_OBJECTS];  /* 0x64e5f0 */
     SoulGroup soul_groups[GS_SOUL_GROUPS]; /* 0x59cf10 */
     uint32_t unk_5b2f10[16];
 
-    /* Seven entries each (sins / virtues?), saved interleaved. */
-    uint8_t unk_593240[7];
-    uint8_t unk_57e060[7];
-    uint8_t unk_593260[7][2];
+    /* Seven entries each (one per sin / virtue), saved interleaved. */
+    uint8_t rank_kind[7];           /* 0x593240: zone kind (sin / virtue) at each rank (souls_rank_kind) */
+    uint8_t kind_rank[7];           /* 0x57e060: rank of each zone kind (the inverse of rank_kind) */
+    SinWeight sin_weights[7];       /* 0x593260 */
     uint32_t unk_5fa600[7];
-    uint32_t unk_6303d0[7][2];
+    /* 0x6303d0: per SOUL category 0..13, SOULs of belief stat 5 arriving
+     * from the planet (realm_souls_from_planet); souls_reincarnate's
+     * weights */
+    uint32_t reincarnation_mix[14];
     uint32_t unk_5bb210[7], unk_5bb22c[7], unk_5bb248[7];
 
     /* Four entries each, interleaved. */
-    uint8_t unk_5f25b0[4][3];
-    uint8_t karma_dirs[4][3];       /* 0x630410: {dx, dy, n} Karma flood/route directions, shuffled by karma_clear */
+    MapDir walk_dirs[4];            /* 0x5f25b0: SOUL road walk directions, shuffled by souls_dirs_shuffle */
+    MapDir karma_dirs[4];           /* 0x630410: Karma flood/route directions, shuffled by karma_clear */
     uint32_t unk_5fa660[4];
 
-    Rec72 rec_5c4eb0[30];
+    HistorySeries history[30];      /* 0x5c4eb0: the History Graph's series (ui/graphview.c) */
 
     uint32_t unk_62659c;
     uint32_t unk_5b2f54;
     uint8_t unk_5b2f58, unk_630426, unk_5fa61d, unk_57e067;
-    uint32_t unk_6265a0, unk_57e020, unk_57e1b4, unk_5bb114, unk_5f7464, planet_cursor; /* 0x630434 planet_cursor: sector scan of phases 20/30 */
+    uint32_t unk_6265a0, unk_57e020;
+    uint32_t souls_temp;                /* 0x57e1b4: temporary SOULs in both realms (realm.h) */
+    uint32_t souls_perm;                /* 0x5bb114: permanent SOULs in both realms */
+    uint32_t unk_5f7464;
+    uint32_t planet_cursor;             /* 0x630434: sector scan of phases 20/30 */
     uint8_t unk_593254, unk_5b2f60;
     /* 0x6303c0/c4: EMBOs counted during the planet pass (bignum_add in
      * 0x49704f, 0x4aa138); copied to `embos` and cleared at year start
      * (sim_update phase 0). hi ver > 7299. */
     Bignum embos_next;
     Bignum embos;                       /* 0x630490, 0x630494: EMBOs (Earth population); hi ver > 7299 */
-    uint32_t unk_630430;                /* 8.8 fixed point, shown as "%d.%02d" under the SOULs */
+    uint32_t soul_rate;                 /* 0x630430: 8.8 fixed point, shown as "%d.%02d" under the SOULs */
     Bignum pennies;                     /* 0x630438 (hi), 0x63043c (lo): money; hi ver > 7014 */
     uint32_t year;                      /* 0x630268 game_year */
     int8_t view_dir_x, view_dir_y;      /* 0x5fa5f8, 0x5bb118: map rotation, copied to MapView +0x39/+0x3a */
-    uint32_t unk_63042c, unk_638668, unk_626594, unk_57e1ac, unk_5bb10c;
-    uint8_t unk_63041c, unk_630424;
+    uint32_t unk_63042c;
+    uint32_t special_sites;             /* 0x638668: special structures built, bit per index (g_build.special_pos) */
+    uint32_t unk_626594, unk_57e1ac, unk_5bb10c;
+    /* 0x63041c, 0x630424: the set-9 building with the most room the SOUL
+     * walk saw (-1: none; souls.c take_portal) */
+    int8_t portal_x, portal_y;
     uint8_t boat_count;                 /* 0x63050e: boats sailing (karma_year) */
     uint8_t sim_phase;                  /* 0x5bb104: sim_update scheduler phase (0, 10, 15, 20, 30, 40..100) */
     uint32_t planet_deaths_last;        /* 0x630488: EMBO deaths (SOULs) last year */
@@ -352,27 +441,39 @@ typedef struct GameState {
     uint8_t karma_pending;              /* 0x6301f4: trains dispatched and not yet arrived */
     uint8_t karma_stations;             /* 0x59ceb0: Karma stations built */
     uint32_t karma_busy;                /* 0x630508: bit n: a train runs on Karma network n */
-    uint8_t unk_5b2f61;                 /* Bad Things in progress, bit per kind (game/badthings.h) */
-    uint32_t unk_5f746c, unk_5b2f5c;
+    uint8_t bad_things_active;          /* 0x5b2f61: Bad Things in progress, bit per kind (game/badthings.h) */
+    uint32_t bad_things_enabled;        /* 0x5f746c: random Bad Things the milestones enabled, bit per kind */
+    uint32_t quiet_years;               /* 0x5b2f5c: years without Bad Thing activity */
     uint8_t object_count;               /* 0x6301f2: map objects alive (trains, boats, parked ones) */
-    uint8_t unk_5bb0b0[20][3];          /* [i][0] ver > 7149 */
-    uint8_t unk_593200[20][3];          /* [i][0] ver > 7149 */
-    uint8_t unk_57e098, unk_57e09a, unk_5bb110, unk_638653, unk_638654, unk_63050c,
-        unk_630484, unk_638664, unk_5f25a8, unk_5931f0, unk_5f7ed0;
+    Loot handbasket_loot[20];           /* 0x5bb0b0: Hell in a Handbasket's */
+    Loot nose_loot[20];                 /* 0x593200: the Heaven Nose's */
+    uint8_t handbasket_tx, handbasket_ty; /* 0x57e098, 0x57e09a: the Handbasket's target cell */
+    uint8_t handbasket_n;               /* 0x5bb110: handbasket_loot entries used */
+    uint8_t nose_tx, nose_ty;           /* 0x638653, 0x638654: the Nose's target cell */
+    uint8_t nose_n;                     /* 0x63050c: nose_loot entries used */
+    uint8_t disco_dancers;              /* 0x630484: Disco Inferno dancers on the map */
+    uint8_t unk_638664, unk_5f25a8, unk_5931f0, unk_5f7ed0;
     uint8_t unk_5f7400[8];
     uint32_t unk_638670[8];
-    uint8_t unk_5f4cd0[4][6];           /* the bankruptcy's walkers {plane, x, y, dx, dy, steps} */
-    uint8_t unk_593247;                 /* ver > 6999 */
+    DoomWalker doom_walkers[4];         /* 0x5f4cd0: the bankruptcy's walkers */
+    /* 0x593247: years in the red (the bankruptcy comes after 51); also
+     * rank 7 of rank_kind (souls_rank_kind), ver > 6999 */
+    int8_t red_years;
     uint16_t karma_load[16];            /* 0x5bb1e0: cells the train on network n has run so far, ver > 7009 */
     uint16_t karma_history[16];         /* 0x5931d0: recent train trips (karma.c), ver > 7009 */
-    uint16_t unk_5c6678;                /* ver > 7009; the average of karma_history (planet belief drift) */
-    uint8_t unk_630425;                 /* ver > 7009 */
-    uint32_t unk_626598;                /* ver > 7099 */
+    uint16_t karma_history_avg;         /* 0x5c6678: the average of karma_history (planet belief drift), ver > 7009 */
+    int8_t giant_cheat;                 /* 0x630425: build tool cheat steps, -1 once the giant came; ver > 7009 */
+    uint32_t lost_souls_next;           /* 0x626598: lost SOULs counted this year (-> lost_souls), ver > 7099 */
     uint32_t lost_souls;                /* 0x5c5c10, ver > 7169: status bar "Lost: %s" */
     uint8_t planet_aaaa;                /* 0x6301f3: planet average AAAA belief, ver > 7109 */
-    uint32_t unk_638690, unk_593250;    /* ver > 7129 */
-    uint32_t unk_57e09c;                /* ver > 7139 */
-    uint8_t unk_5931c1, unk_63026c, unk_59324c, unk_63050d;  /* ver > 7159 */
+    uint32_t happiness_avg;             /* 0x638690: average zone happiness (sim_soul_rate), ver > 7129 */
+    uint32_t unk_593250;                /* ver > 7129 */
+    uint32_t score;                     /* 0x57e09c: the yearly score (economy_score), ver > 7139 */
+    /* The Paradise Pair-o-Dice's game of craps (game/badthings.h), ver > 7159 */
+    uint8_t dice_total;                 /* 0x5931c1: the throw */
+    uint8_t dice_point;                 /* 0x63026c: the point, 0 none yet, 0xff over */
+    int8_t dice_state;                  /* 0x59324c: dice down this throw, -1 done */
+    uint8_t croupier_slot;              /* 0x63050d: the croupier's map object */
     uint32_t unk_5fa5f4, unk_5f7ed4;                         /* ver > 7159 */
     uint32_t unk_57e058, unk_630420, unk_5bb108;             /* ver > 7199 */
     /* Scenario texts (ver > 7029), entered when saving a scenario. */
@@ -380,13 +481,14 @@ typedef struct GameState {
     char scenario_description[256];     /* 0x6302c0 */
     char scenario_button[40];           /* 0x57e070 */
     char scenario_commands[80];         /* 0x5bb180 */
-    uint32_t unk_63048c, unk_57e160;    /* ver > 7184 */
+    int32_t scenario_pos;               /* 0x63048c: next command in scenario_commands, -1 done (ver > 7184) */
+    uint32_t scenario_wait;             /* 0x57e160: years left of a 'W' command (ver > 7184) */
     uint32_t bad_things;                /* 0x593248: "Bad Things" (disasters) enabled, ver > 7249 */
     uint16_t unk_5b2f5a;                /* ver > 7279 */
 
     GraphSummary summary[2];            /* 0x6399d0, 0x639480 */
     PlanetState planet;
-    Block26 block_4f33f8;
+    SoulTrackers trackers;              /* the Soulview's followed SOULs (game/soultrack.h) */
 } GameState;
 
 static inline int64_t gs_pennies(const GameState *g)

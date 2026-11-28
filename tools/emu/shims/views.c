@@ -30,11 +30,11 @@ SHIM_API void shim_views_poke(uint32_t year, uint32_t hv_pop, int32_t hv_pool_hi
     g_state.plane[1].stats.population = hl_pop;
     g_state.plane[1].stats.souls = (Bignum){hl_pool_hi, hl_pool_lo};
     g_state.pennies = (Bignum){pennies_hi, pennies_lo};
-    g_state.unk_630430 = soul_rate;
+    g_state.soul_rate = soul_rate;
     g_state.unk_5fa5f4 = inflow;
     g_state.unk_5f7ed4 = outflow;
-    g_state.unk_626598 = losses;
-    g_state.unk_638690 = eff;
+    g_state.lost_souls_next = losses;
+    g_state.happiness_avg = eff;
     g_state.unk_593250 = fate;
-    g_state.unk_57e09c = spiff;
+    g_state.score = spiff;
 }

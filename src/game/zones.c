@@ -181,18 +181,18 @@ int souls_zone_exit_cat(uint8_t kind, uint8_t j)
     if (j >= 8)
         return 0;
     if (souls_in_hell()) {
-        if ((int8_t)g_state.unk_593240[6] == (int)kind) {
+        if ((int8_t)g_state.rank_kind[6] == (int)kind) {
             if (j == 0 || j == 4)
                 return 0xf;
             if (j == 5 || j == 6)
                 return 0xe;
             return -1;
         }
-        return (int8_t)souls_rank_kind((int8_t)g_state.unk_57e060[kind % 7] + 1);
+        return (int8_t)souls_rank_kind((int8_t)g_state.kind_rank[kind % 7] + 1);
     }
-    if ((int8_t)g_state.unk_593240[0] == (int)kind)
+    if ((int8_t)g_state.rank_kind[0] == (int)kind)
         return (j < 4 || j > 7) ? -1 : 0xe;
-    return (int8_t)souls_rank_kind((int8_t)g_state.unk_57e060[kind % 7] - 1);
+    return (int8_t)souls_rank_kind((int8_t)g_state.kind_rank[kind % 7] - 1);
 }
 
 /* 0x5fa660[j]: the original reads 4 entries and, for j >= 4, the u32s
@@ -239,7 +239,7 @@ unsigned souls_reincarnate(uint32_t n, int8_t j, int rx, int ry, uint8_t cx, uin
     if (w == 0)
         return 0;
     if (j == 0) {
-        const uint32_t *wt = &g_state.unk_6303d0[0][0];
+        const uint32_t *wt = g_state.reincarnation_mix;
         for (int i = 0; i < 14; i++) {
             uint32_t t = mul_div_clamp(wt[i], w, n);
             if (t == 0)
@@ -452,7 +452,7 @@ static void zone_cell_update(uint8_t x, uint8_t y)
     }
     if (noroad && left_total != 0) {
         r->unk_8113 += left_total;
-        g_state.unk_626598 += left_total;
+        g_state.lost_souls_next += left_total;
         r->unk_8123 += left_total;
     }
 }
@@ -567,7 +567,7 @@ void souls_zone_evict(int x, int y, uint32_t n)
     if (noroad && n != 0) {
         r->unk_8113 += n;
         r->unk_8123 += n;
-        g_state.unk_626598 += n;
+        g_state.lost_souls_next += n;
     }
 }
 
@@ -745,15 +745,15 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
 /* g_build.special_pos[i] (0x5bb0f0): where special structure i stands */
 static void special_pos(int i, int *x, int *y)
 {
-    *x = g_build.special_pos[i][0];
-    *y = g_build.special_pos[i][1];
+    *x = g_build.special_pos[i].x;
+    *y = g_build.special_pos[i].y;
 }
 
 /* 0x460b16: each siphon (set 30) puts the SOULs it holds (+1) back on a
  * road (+0xd/+0xe remember it), the realm's waiting categories
  * (unk_7ef0[]) in proportion; a siphon over its limit (capacity * 42,
  * halved in Hell near special structure 8, doubled in Heaven near 3 when
- * those are active, g_state.unk_638668) bursts. */
+ * those are active, g_state.special_sites) bursts. */
 void souls_siphon_release(void)
 {
     PlaneStats *r = realm_cur();
@@ -789,12 +789,12 @@ void souls_siphon_release(void)
             uint32_t lim = cap * 0x2a;
             int sx, sy;
             if (g_world.plane == GS_PLANE_HELL) {
-                if (g_state.unk_638668 & 0x100) {
+                if (g_state.special_sites & 0x100) {
                     special_pos(8, &sx, &sy);
                     if (abs((sy - 1) - y) + abs((sx + 1) - x) < 12)
                         lim >>= 1;
                 }
-            } else if (g_state.unk_638668 & 8) {
+            } else if (g_state.special_sites & 8) {
                 special_pos(3, &sx, &sy);
                 if (abs((sx + 1) - x) + abs((sy - 1) - y) < 12)
                     lim = cap * 0x54;

@@ -8,8 +8,8 @@
  * --------------------
  * bad_thing_start(k) unleashes one (the Global > Bad Things menu, the
  * scenario command 'D', economy_random_bad_things at the end of the year).
- * g_state.unk_5b2f61 holds one bit per Bad Thing in progress; a kind starts
- * only if no conflicting one runs (Heaven's 0x71, Hell's 0xb2 masks) and
+ * g_state.bad_things_active (0x5b2f61) holds one bit per Bad Thing in
+ * progress; a kind starts only if no conflicting one runs (Heaven's 0x71, Hell's 0xb2 masks) and
  * enough map objects are free, and only while g_state.bad_things (the
  * "No Bad Things" menu toggle, saved) is set.
  *
@@ -31,28 +31,28 @@
  *                                          east edge and drops them as Heaven's equivalent
  *                                          on free land in Heaven.
  *   5  0x20  Hell in a Handbasket  Heaven  the same (set 0x18) from Heaven to Hell.
- *   6  0x40  Paradise Pair-o-Dice  Heaven  a croupier (set 0x1a, slot g_state.unk_63050d)
+ *   6  0x40  Paradise Pair-o-Dice  Heaven  a croupier (set 0x1a, slot g_state.croupier_slot)
  *                                          throws two dice that trample a line across
  *                                          Heaven; the throws are a game of craps (point in
- *                                          unk_63026c, total in unk_5931c1, dice state in
- *                                          unk_59324c) that ends on 2/12 or a 7-out.
+ *                                          dice_point, total in dice_total, dice state in
+ *                                          dice_state) that ends on 2/12 or a 7-out.
  *   7  0x80  Disco Inferno         Hell    Vinnie (set 0x1b, plane 1) dances across Hell
  *                                          crushing a 4x4 area per step; a mirror ball on
- *                                          plane 2 spins while he's there (unk_630484
+ *                                          plane 2 spins while he's there (disco_dancers
  *                                          counts the dancers).
  *
- * The Handbasket's loot is g_state.unk_5bb0b0[20] {set, entry, size} with
- * the target cell unk_57e098/unk_57e09a and the count unk_5bb110; the
- * Nose's is unk_593200[20], unk_638653/unk_638654, unk_63050c. Every bit of
- * Bad Thing activity clears unk_5b2f5c, the counter of quiet years that
+ * The Handbasket's loot is g_state.handbasket_loot[20] (Loot) with the
+ * target cell handbasket_tx/handbasket_ty and the count handbasket_n; the
+ * Nose's is nose_loot[20], nose_tx/nose_ty, nose_n. Every bit of Bad Thing
+ * activity clears quiet_years, the counter of quiet years that
  * economy_random_bad_things rolls against.
  *
  * Special structures protect: each Bad Thing has one (g_build.special_pos,
- * bits of g_state.unk_638668) that repels it within some distance and
+ * bits of g_state.special_sites) that repels it within some distance and
  * lights up (realm_mark_special_site).
  *
  * The bankruptcy ending (51 years in the red): four walkers
- * (g_state.unk_5f4cd0[4] {plane, x, y, dx, dy, steps left}) are set up,
+ * (g_state.doom_walkers[4], DoomWalker) are set up,
  * walker 0 is stepped every 240 ms (badthings_doom_step): it burns a band
  * across the realms, leaving burning road tiles (set 2, sim +1 = 0xf5..0xfe)
  * that badthings_fire_step lets spread and burn out.
@@ -128,6 +128,6 @@ void badthings_cheat(void);
  * 0x15, 0x18-0x1b): one behaviour step of object `slot` after it moved
  * (game/mapobj.c calls it from mapobj_think with the record as it was on
  * entry, before the construction fade block). */
-void badthings_object_think(int slot, const MapObjectRec *before);
+void badthings_object_think(int slot, const MapObject *before);
 
 #endif

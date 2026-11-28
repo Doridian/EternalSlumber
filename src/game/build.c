@@ -157,12 +157,12 @@ void build_select_tool(int tool)
         case 0xfc:
             if (g_build.cheat_step == -5) {
                 memset(s, 0, sizeof g_build.tool_sounds);
-                if ((int8_t)g_state.unk_630425 < 0)
+                if (g_state.giant_cheat < 0)
                     return;
                 if (!g_build.editor)
-                    g_state.unk_630425++;
-                if ((int8_t)g_state.unk_630425 > 4) {
-                    g_state.unk_630425 = 0xff;
+                    g_state.giant_cheat++;
+                if (g_state.giant_cheat > 4) {
+                    g_state.giant_cheat = -1;
                     if (g_build_hooks.great_disturbance)
                         g_build_hooks.great_disturbance();
                     /* "Look at the size of that thing!" */
@@ -376,7 +376,7 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
     PlaneStats *r = realm_cur();
     switch (set) {
     case 4: {
-        if ((g_state.unk_638668 & 1u << (index & 0x1f)) && !g_build.editor)
+        if ((g_state.special_sites & 1u << (index & 0x1f)) && !g_build.editor)
             return false;
         unsigned zone = index / 5;
         if ((zone == 0 && plane == GS_PLANE_HELL) || (zone == 1 && plane == GS_PLANE_HEAVEN)) {
@@ -505,9 +505,9 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
     SimCell *s = sim_cell(x, y);
     switch (set) {
     case 4:
-        g_state.unk_638668 |= 1u << (index & 0x1f);
+        g_state.special_sites |= 1u << (index & 0x1f);
         if (index < 10)
-            g_build.special_pos[index][0] = (uint8_t)x, g_build.special_pos[index][1] = (uint8_t)y;
+            g_build.special_pos[index].x = (uint8_t)x, g_build.special_pos[index].y = (uint8_t)y;
         cell_clear_flags(x, y, 2);
         snd(plane == GS_PLANE_HEAVEN ? 0x10027 : 0x10028, 2);
         break;
@@ -518,10 +518,10 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         vibes_update();
         tint_if_no_access(x, y, size, 3);
         if (plane == GS_PLANE_HEAVEN) {
-            g_state.unk_638668 |= 0x10000;
+            g_state.special_sites |= 0x10000;
             snd(0x10026, 2);
         } else {
-            g_state.unk_638668 |= 0x20000;
+            g_state.special_sites |= 0x20000;
             snd(0x10025, 2);
         }
         break;

@@ -316,7 +316,7 @@ void planet_generate(void)
     ps->n_a = ps->n_b = ps->n_c = 0;
     ps->disaster = 0xff;
     ps->disaster_year = 300;
-    memset(ps->grid, 0, sizeof ps->grid);
+    memset(ps->migration, 0, sizeof ps->migration);
     memset(ps->tenet_acc, 0, sizeof ps->tenet_acc);
     memset(ps->sin_acc, 0, sizeof ps->sin_acc);
     planet_reset_counters();

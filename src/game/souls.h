@@ -38,7 +38,7 @@
  *     (13), Omnibolges/Love Domes (5). Set-9 buildings (Karma portals?)
  *     let it jump to another one. What is left over is lost: up to the
  *     siphons' capacity it waits there (unk_7ef0[], released next year),
- *     the rest is counted lost (unk_809f[], unk_8113, unk_626598 ->
+ *     the rest is counted lost (unk_809f[], unk_8113, lost_souls_next ->
  *     lost_souls). Every group is freed after its turn, so the roads are
  *     empty after the flow until the next arrivals and departures.
  *

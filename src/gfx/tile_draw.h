@@ -88,7 +88,7 @@ typedef struct MapView {
     int32_t margin_top;       /* +0x50 */
     uint8_t mini;             /* +0x54: buildings drawn half size on a plinth */
     /* port-only */
-    const struct MapObject *objects; /* 0x64e5f0, MAP_OBJECTS entries */
+    const struct MapObject *objects; /* 0x64e5f0, GS_MAP_OBJECTS entries (game/state.h) */
     TileMeterFn meter;
     void *meter_ctx;
 } MapView;

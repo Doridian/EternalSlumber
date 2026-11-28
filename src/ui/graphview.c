@@ -137,7 +137,7 @@ void graph_history_record(void)
 static uint32_t shl32(uint32_t v, unsigned n) { return v << (n & 31); }
 static uint32_t shr32(uint32_t v, unsigned n) { return v >> (n & 31); }
 
-static Rec72 *hrec(int i) { return &g_state.rec_5c4eb0[i]; }
+static HistorySeries *hrec(int i) { return &g_state.history[i]; }
 
 /* The records as the original's packed bytes at 0x5c4eb0, right after the
  * middle plane's cell grid (0x5bb270 + 40000): the 20/400-year averages
@@ -145,8 +145,8 @@ static Rec72 *hrec(int i) { return &g_state.rec_5c4eb0[i]; }
  * samples runs into the previous record (or, for record 0, the last cells
  * of plane 2), and one write can land in front of a record. hist_byte
  * reproduces those reads byte for byte; `off` is relative to 0x5c4eb0. */
-/* address of byte b (0 = least significant) of a host u32 */
-static uint8_t *u32_byte(uint32_t *w, int b)
+/* address of byte b (0 = least significant) of a host 32-bit word */
+static uint8_t *u32_byte(void *w, int b)
 {
     const uint16_t one = 1;
     return (uint8_t *)w + (*(const uint8_t *)&one ? b : 3 - b);
@@ -156,7 +156,7 @@ static uint8_t *hist_byte(int off)
 {
     static uint8_t dummy;
     if (off >= 0 && off < 30 * 0x72) {
-        Rec72 *r = hrec(off / 0x72);
+        HistorySeries *r = hrec(off / 0x72);
         int f = off % 0x72;
         if (f < 100)
             return u32_byte(&r->v[f / 4], f % 4);
@@ -165,7 +165,7 @@ static uint8_t *hist_byte(int off)
         if (f < 108)
             return u32_byte(&r->max, f - 104);
         if (f == 108)
-            return &r->count;
+            return (uint8_t *)&r->count;
         if (f == 109)
             return &r->unk_6d;
         return u32_byte(&r->shift, f - 110);
@@ -195,39 +195,39 @@ static void hist_write32(int off, int32_t v)
 static void history_rescale(int rec, int n)
 {
     for (int i = rec; i < rec + 3 && i < 30; i++) {
-        Rec72 *r = hrec(i);
+        HistorySeries *r = hrec(i);
         for (int k = 0; k < 25; k++)
-            r->v[k] = (uint32_t)(i32(r->v[k]) >> (n & 31));
+            r->v[k] >>= n & 31;
         r->shift += (uint32_t)n;
     }
 }
 
 /* Appends `value` to a full (25) or growing record, keeping min/max over
  * the old samples in *lo / *hi (the part of 0x414903 used three times). */
-static void history_push(Rec72 *r, int32_t value, int32_t *lo, int32_t *hi, int last_offset)
+static void history_push(HistorySeries *r, int32_t value, int32_t *lo, int32_t *hi, int last_offset)
 {
-    int8_t count = (int8_t)r->count;
+    int8_t count = r->count;
     if (count == 25) {
         int k;
         for (k = 0; k < 24; k++) {
             r->v[k] = r->v[k + 1];
-            if (i32(r->v[k]) < *lo)
-                *lo = i32(r->v[k]);
-            if (*hi < i32(r->v[k]))
-                *hi = i32(r->v[k]);
+            if (r->v[k] < *lo)
+                *lo = r->v[k];
+            if (*hi < r->v[k])
+                *hi = r->v[k];
         }
-        r->v[k + last_offset] = (uint32_t)value;
+        r->v[k + last_offset] = value;
     } else {
         for (int k = 0; k < count + last_offset; k++) {
-            if (i32(r->v[k]) < *lo)
-                *lo = i32(r->v[k]);
-            if (*hi < i32(r->v[k]))
-                *hi = i32(r->v[k]);
+            if (r->v[k] < *lo)
+                *lo = r->v[k];
+            if (*hi < r->v[k])
+                *hi = r->v[k];
         }
         int at = count + last_offset;
         if (at >= 0 && at < 25)
-            r->v[at] = (uint32_t)value;
-        r->count = (uint8_t)(count + 1);
+            r->v[at] = value;
+        r->count = (int8_t)(count + 1);
     }
 }
 
@@ -236,71 +236,71 @@ static void history_push(Rec72 *r, int32_t value, int32_t *lo, int32_t *hi, int 
  * one past the last sample. */
 static void history_period(int p, int32_t value, bool bug_end)
 {
-    Rec72 *r = hrec(p);
+    HistorySeries *r = hrec(p);
     if (g_state.year == 0) {
         r->count = 1;
-        r->min = r->max = (uint32_t)value;
+        r->min = r->max = value;
         return;
     }
-    int32_t div = i32(r->max) > 50000000 ? 20 : 1;
+    int32_t div = r->max > 50000000 ? 20 : 1;
     int32_t sum = 0;
     for (int k = 1; k < 21; k++) /* (may read before the record, see hist_byte) */
-        sum += hist_read32(p * 0x72 + ((int8_t)r->count - k) * 4) / div;
+        sum += hist_read32(p * 0x72 + (r->count - k) * 4) / div;
     int32_t avg = div * (sum / 20);
-    Rec72 *n = hrec(p + 1);
+    HistorySeries *n = hrec(p + 1);
     int32_t lo = avg, hi = avg;
     /* the average replaces the running (last) sample of the coarser scale */
-    if ((int8_t)n->count == 25) {
+    if (n->count == 25) {
         for (int k = 0; k < 24; k++) {
             n->v[k] = n->v[k + 1];
-            if (i32(n->v[k]) < lo)
-                lo = i32(n->v[k]);
-            if (hi < i32(n->v[k]))
-                hi = i32(n->v[k]);
+            if (n->v[k] < lo)
+                lo = n->v[k];
+            if (hi < n->v[k])
+                hi = n->v[k];
         }
-        n->v[23] = (uint32_t)avg;
+        n->v[23] = avg;
     } else {
-        for (int k = 0; k < (int8_t)n->count - 1; k++) {
-            if (i32(n->v[k]) < lo)
-                lo = i32(n->v[k]);
-            if (hi < i32(n->v[k]))
-                hi = i32(n->v[k]);
+        for (int k = 0; k < n->count - 1; k++) {
+            if (n->v[k] < lo)
+                lo = n->v[k];
+            if (hi < n->v[k])
+                hi = n->v[k];
         }
         /* with no samples yet this writes in front of the record */
-        hist_write32((p + 1) * 0x72 + ((int8_t)n->count - 1) * 4, avg);
-        n->count = (uint8_t)((int8_t)n->count + 1);
+        hist_write32((p + 1) * 0x72 + (n->count - 1) * 4, avg);
+        n->count = (int8_t)(n->count + 1);
     }
     int32_t m = avg < lo ? avg : lo;
     if (hi <= avg)
         hi = avg;
     /* and the current value starts the next period */
-    int at = (int8_t)n->count - (bug_end ? 0 : 1);
+    int at = n->count - (bug_end ? 0 : 1);
     if (at >= 0 && at < 25)
-        n->v[at] = (uint32_t)value;
+        n->v[at] = value;
     if (value <= m)
         m = value;
     if (hi <= value)
         hi = value;
-    n->min = (uint32_t)m;
-    n->max = (uint32_t)hi;
+    n->min = m;
+    n->max = hi;
 }
 
 /* The running sample of the coarser scale p + 1 (no period boundary). */
 static void history_running(int p, int32_t value)
 {
-    Rec72 *n = hrec(p + 1);
-    if ((int8_t)n->count == 0)
+    HistorySeries *n = hrec(p + 1);
+    if (n->count == 0)
         n->count = 1;
-    int at = (int8_t)n->count - 1;
+    int at = n->count - 1;
     if (at >= 0 && at < 25)
-        n->v[at] = (uint32_t)value;
-    int32_t lo = i32(n->min), hi = i32(n->max);
+        n->v[at] = value;
+    int32_t lo = n->min, hi = n->max;
     if (value <= lo)
         lo = value;
     if (hi <= value)
         hi = value;
-    n->min = (uint32_t)lo;
-    n->max = (uint32_t)hi;
+    n->min = lo;
+    n->max = hi;
 }
 
 /* 0x414903 */
@@ -309,7 +309,7 @@ void graph_history_add(int rec, int32_t value, int shift)
     if (rec < 0 || rec + 2 >= 30)
         return;
     g_last_year = g_state.year;
-    Rec72 *r = hrec(rec);
+    HistorySeries *r = hrec(rec);
     if (i32(r->shift) < shift)
         history_rescale(rec, shift - i32(r->shift));
     int32_t lo = value, hi = value;
@@ -318,8 +318,8 @@ void graph_history_add(int rec, int32_t value, int shift)
         lo = value;
     if (hi <= value)
         hi = value;
-    r->min = (uint32_t)lo;
-    r->max = (uint32_t)hi;
+    r->min = lo;
+    r->max = hi;
 
     /* every 20 years the average of the last 20 samples goes to the next
      * scale; at year 0 only this record restarts. p follows the original:
@@ -427,15 +427,15 @@ void graph_history_update(void)
         }
         graph_history_add(6, (int32_t)v, (int)s);
     }
-    graph_history_add(9, (int32_t)g_state.unk_630430, 0); /* soul rate, 8.8 */
+    graph_history_add(9, (int32_t)g_state.soul_rate, 0); /* soul rate, 8.8 */
 #define CLAMP31(x) ((x) < 0x80000000u ? (int32_t)(x) : 0x7fffffff)
     graph_history_add(12, CLAMP31(g_state.unk_5fa5f4), 0); /* penny inflow */
     graph_history_add(15, CLAMP31(g_state.unk_5f7ed4), 0); /* penny outflow */
-    graph_history_add(18, CLAMP31(g_state.unk_626598), 0); /* SOUL losses */
+    graph_history_add(18, CLAMP31(g_state.lost_souls_next), 0); /* SOUL losses */
 #undef CLAMP31
-    graph_history_add(21, (int32_t)g_state.unk_638690, 0); /* average efficiency */
+    graph_history_add(21, (int32_t)g_state.happiness_avg, 0); /* average efficiency */
     graph_history_add(24, (int32_t)g_state.unk_593250, 0); /* fate structures */
-    graph_history_add(27, (int32_t)g_state.unk_57e09c, 0); /* overall spiffiness */
+    graph_history_add(27, (int32_t)g_state.score, 0);      /* overall spiffiness */
 }
 
 /* ---- drawing helpers ------------------------------------------------------------ */
@@ -587,12 +587,12 @@ static void graph_budget(void)
         if (x < 0 || x >= GS_MAP_W || y < 0 || y >= GS_MAP_H || !g_world.sim)
             continue;
         const SimCell *c = &g_world.sim[y * GS_MAP_W + x];
-        if ((int8_t)c->b[5] > 0 && g_state.unk_630430 != 0)
-            risk += (uint32_t)((int8_t)c->b[6] + 10) * (sim_cell_u32(c, 1) / 10) * 0x100 / g_state.unk_630430;
+        if ((int8_t)c->b[5] > 0 && g_state.soul_rate != 0)
+            risk += (uint32_t)((int8_t)c->b[6] + 10) * (sim_cell_u32(c, 1) / 10) * 0x100 / g_state.soul_rate;
     }
     pay = 0;
     if (g_state.unk_5bb108 != 0)
-        pay = (int32_t)mul_div_round(g_state.unk_630430, 0x100, g_state.unk_5bb108);
+        pay = (int32_t)mul_div_round(g_state.soul_rate, 0x100, g_state.unk_5bb108);
     risk += g_state.unk_57e058;
     text(0xb2, 0x75, "Loan:");
     text(0xb7, 0x7f, "Payments:");
@@ -774,7 +774,7 @@ static int32_t graph_population(int32_t scale)
             else if (r == 1 && g_realm_on[g_mode][1])
                 s = &g_state.summary[1];
             if (s) {
-                uint8_t z = g_state.unk_593240[k];
+                uint8_t z = g_state.rank_kind[k];
                 if (z > 6)
                     z = 6;
                 sum = i32(s->unk_084[z] + s->unk_068[z]);
@@ -978,7 +978,7 @@ static int series_y(int32_t v, int32_t lo, int mul, int step, int top, int botto
  * scaled from [lo, hi] into [top, bottom], with its value at the end */
 static void history_series(int rec, int32_t lo, int32_t hi, uint8_t colour, char ch, int top, int bottom)
 {
-    const Rec72 *r = hrec(rec);
+    const HistorySeries *r = hrec(rec);
     int32_t range = (int32_t)((uint32_t)hi - (uint32_t)lo);
     int step = range / (bottom - top);
     if (step < 2)
@@ -987,23 +987,23 @@ static void history_series(int rec, int32_t lo, int32_t hi, uint8_t colour, char
     step = (int32_t)((uint32_t)range * (uint32_t)mul) / (bottom - top);
     if (step < 2)
         step = 1;
-    int8_t count = (int8_t)r->count;
+    int8_t count = r->count;
     int period = rec % 3 == 0 ? 1 : rec % 3 == 1 ? 20 : 400;
     int x0 = 0x26;
-    int y_prev = series_y(i32(r->v[0]), lo, mul, step, top, bottom);
+    int y_prev = series_y(r->v[0], lo, mul, step, top, bottom);
     if (count < 2) {
         if (count == 1) {
-            int y = series_y(i32(r->v[0]), lo, mul, step, top, bottom);
+            int y = series_y(r->v[0], lo, mul, step, top, bottom);
             int x1 = 0x2f;
             gfx_line(g_win->surface, 0x2a, 0x2f, y, y, colour);
             font_colors(colour, BG);
             gfx_font_select(FONT);
-            series_label(rec, i32(r->v[0]), ch, x1 + 1, y);
+            series_label(rec, r->v[0], ch, x1 + 1, y);
         }
     } else {
         int x1 = 0x2f;
         for (int i = 1; i < count && i < 25; i++) {
-            int y = series_y(i32(r->v[i]), lo, mul, step, top, bottom);
+            int y = series_y(r->v[i], lo, mul, step, top, bottom);
             if (period == 1 || count - 1 != i)
                 gfx_line(g_win->surface, x0, x1, y_prev, y, colour);
             else {
@@ -1014,7 +1014,7 @@ static void history_series(int rec, int32_t lo, int32_t hi, uint8_t colour, char
             if (count - 1 == i) {
                 font_colors(colour, BG);
                 gfx_font_select(FONT);
-                series_label(rec, i32(r->v[i]), ch, x1 + 1, y);
+                series_label(rec, r->v[i], ch, x1 + 1, y);
             }
             x0 += 9;
             x1 += 9;
@@ -1030,30 +1030,30 @@ static void graph_history(void)
     int s = g_scale;
     graph_clear();
     graph_title("History Graph");
-    int32_t lo = i32(hrec(s)->min) <= i32(hrec(s + 3)->min) ? i32(hrec(s)->min) : i32(hrec(s + 3)->min);
-    int32_t hi = i32(hrec(s + 3)->max) <= i32(hrec(s)->max) ? i32(hrec(s)->max) : i32(hrec(s + 3)->max);
+    int32_t lo = hrec(s)->min <= hrec(s + 3)->min ? hrec(s)->min : hrec(s + 3)->min;
+    int32_t hi = hrec(s + 3)->max <= hrec(s)->max ? hrec(s)->max : hrec(s + 3)->max;
     if (g_series_on[0])
         history_series(s + 3, lo, hi, 0xc, 'P', 0x10, 0xd7);
     if (g_series_on[1])
         history_series(s, lo, hi, 0xe, 'C', 0x10, 0xd7);
     if (g_series_on[2])
-        history_series(s + 6, i32(hrec(s + 6)->min), i32(hrec(s + 6)->max), 0xb, 8, 0x1c, 0xd7);
+        history_series(s + 6, hrec(s + 6)->min, hrec(s + 6)->max, 0xb, 8, 0x1c, 0xd7);
     if (g_series_on[3])
         history_series(s + 9, 0x1a, 0xa00, 0x1a, 'S', 0x28, 0xcb);
-    lo = i32(hrec(s + 15)->min) <= i32(hrec(s + 12)->min) ? i32(hrec(s + 15)->min) : i32(hrec(s + 12)->min);
-    hi = i32(hrec(s + 12)->max) <= i32(hrec(s + 15)->max) ? i32(hrec(s + 15)->max) : i32(hrec(s + 12)->max);
+    lo = hrec(s + 15)->min <= hrec(s + 12)->min ? hrec(s + 15)->min : hrec(s + 12)->min;
+    hi = hrec(s + 12)->max <= hrec(s + 15)->max ? hrec(s + 15)->max : hrec(s + 12)->max;
     if (g_series_on[4])
         history_series(s + 12, lo, hi, 10, '+', 0x34, 0xbf);
     if (g_series_on[5])
         history_series(s + 15, lo, hi, 0x10, '-', 0x34, 0xbf);
     if (g_series_on[6])
-        history_series(s + 18, i32(hrec(s + 18)->min), i32(hrec(s + 18)->max), 0xd, '*', 0x43, 0xa4);
+        history_series(s + 18, hrec(s + 18)->min, hrec(s + 18)->max, 0xd, '*', 0x43, 0xa4);
     if (g_series_on[7])
-        history_series(s + 21, i32(hrec(s + 21)->min), i32(hrec(s + 21)->max), 0x62, 'E', 0x37, 0xb0);
+        history_series(s + 21, hrec(s + 21)->min, hrec(s + 21)->max, 0x62, 'E', 0x37, 0xb0);
     if (g_series_on[8])
-        history_series(s + 24, i32(hrec(s + 24)->min), i32(hrec(s + 24)->max), 100, 'F', 0x2b, 0xbc);
+        history_series(s + 24, hrec(s + 24)->min, hrec(s + 24)->max, 100, 'F', 0x2b, 0xbc);
     if (g_series_on[9])
-        history_series(s + 27, i32(hrec(s + 27)->min), i32(hrec(s + 27)->max), 0xf, '!', 0x1f, 200);
+        history_series(s + 27, hrec(s + 27)->min, hrec(s + 27)->max, 0xf, '!', 0x1f, 200);
     g_drawn = 1;
 }
 

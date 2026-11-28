@@ -54,7 +54,7 @@ tools/emu/check_state_h.py [-v]     # state.h's address comments, ~5 s
   the port changes that field alone and saves. The changed file bytes are
   looked up in the traced original loader, and the resulting address is
   checked against the one state.h claims (`unk_XXXXXX`, a `0x...` comment,
-  or record base + `+0x..` offset). Currently all 621 claimed fields match.
+  or record base + `+0x..` offset). Currently all 673 claimed fields match.
 
 ## Writing a differential test (package agents)
 
