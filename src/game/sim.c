@@ -83,9 +83,9 @@ static void date(void) { hook(g_sim_hooks.statusbar_date); }
 static void clear_ledger(PlaneStats *r)
 {
     for (int i = 0; i < 16; i++) {
-        r->unk_7a08[i].unk_00 = 0;
+        r->ledger[i].total = 0;
         for (int j = 0; j < 16; j++)
-            r->unk_7a08[i].v[j] = 0;
+            r->ledger[i].v[j] = 0;
     }
 }
 
@@ -102,22 +102,22 @@ static void freeze_timer(int plane)
     bool hell = plane == GS_PLANE_HELL;
     uint32_t *t = hell ? &g_sim.t_freeze : &g_sim.t_blues;
     int maxwait = hell ? 0x9c4 : 2000;
-    if (r->unk_80fa != 0 && !g_sim.paused) {
+    if (r->freeze_target != 0 && !g_sim.paused) {
         g_state.unk_5b2f5c = 0;
-        if (r->unk_80f9 < r->unk_80fa) {
+        if (r->freeze_spread < r->freeze_target) {
             uint32_t now = sim_clock_ms();
             if ((uint32_t)rand_range(500, maxwait) < now - *t) {
                 *t = now;
                 select_plane(plane);
                 g_build.map_dirty = 1;
                 if (!badthings_spread())
-                    r->unk_80fa = 0;
+                    r->freeze_target = 0;
             }
         } else {
-            r->unk_80fa = 0;
+            r->freeze_target = 0;
         }
     }
-    if (r->unk_80f9 != 0 && r->unk_80fa == 0 && r->unk_80fb == 0 && !g_sim.paused) {
+    if (r->freeze_spread != 0 && r->freeze_target == 0 && r->freeze_years == 0 && !g_sim.paused) {
         uint32_t now = sim_clock_ms();
         if ((uint32_t)rand_range(500, maxwait) < now - *t) {
             *t = now;
@@ -135,7 +135,7 @@ static void freeze_timer(int plane)
                     *due = 0;
                 }
                 g_state.unk_5b2f61 &= hell ? 0xf7 : 0xfb;
-                r->unk_80f9 = 0;
+                r->freeze_spread = 0;
                 sound_unload(hell ? 0x10007 : 0x1000b);
                 sound_unload(hell ? 0x10008 : 0x1000c);
             } else {
@@ -161,7 +161,7 @@ static void flock_timer(uint32_t now, int bitn)
     *t = now;
     select_plane(birds ? GS_PLANE_HEAVEN : GS_PLANE_HELL);
     PlaneStats *r = realm_cur();
-    if (r->unk_80fc == 0) {
+    if (r->flock_activity == 0) {
         g_build.map_dirty = 1;
         g_state.unk_5b2f61 &= (uint8_t)~(1u << bitn);
         if (birds)
@@ -171,7 +171,7 @@ static void flock_timer(uint32_t now, int bitn)
     } else {
         g_state.unk_5b2f5c = 0;
     }
-    r->unk_80fc = 0;
+    r->flock_activity = 0;
 }
 
 /* ---- The phases ---------------------------------------------------------------------- */
@@ -224,15 +224,15 @@ static void year_end(void)
     } else {
         g_state.unk_593247 = 0;
     }
-    if (hl->unk_80fb != 0)
-        hl->unk_80fb--;
-    if (he->unk_80fb != 0)
-        he->unk_80fb--;
+    if (hl->freeze_years != 0)
+        hl->freeze_years--;
+    if (he->freeze_years != 0)
+        he->freeze_years--;
     karma_pending_scan();
     hook(g_sim_hooks.advisor_update);
-    if (hl->unk_7ff0[RW_SURPLUS] > 100000 && he->unk_7ff0[RW_IMPORTED] + he->unk_7ff0[RW_TRAINED] < 10000 &&
-        he->unk_7ff0[RW_SURPLUS] > 100000 && hl->unk_7ff0[RW_IMPORTED] + hl->unk_7ff0[RW_TRAINED] < 10000 &&
-        (g_state.unk_63042c & 0x40000000) == 0 && g_state.unk_5f4cd0[0][0] == 0) {
+    if (hl->labor.surplus > 100000 && he->imported + he->labor.trained < 10000 && he->labor.surplus > 100000 &&
+        hl->imported + hl->labor.trained < 10000 && (g_state.unk_63042c & 0x40000000) == 0 &&
+        g_state.unk_5f4cd0[0][0] == 0) {
         news(0x36d);
         g_state.unk_63042c |= 0x40000000;
     }
@@ -275,8 +275,8 @@ static void run_phase(int speed)
             break;
         }
         g_sim.step_count = 0;
-        he->unk_810b = 0;
-        hl->unk_810b = 0;
+        he->arrivals = 0;
+        hl->arrivals = 0;
         souls_gate_arrived = 0;
         g_state.unk_57e067 = 0;
         g_state.unk_5fa61d = 0;
@@ -284,10 +284,10 @@ static void run_phase(int speed)
         g_state.planet_deaths = 0;
         g_state.sim_phase = 100;
         g_state.unk_626598 = 0;
-        he->unk_8113 = 0;
-        hl->unk_8113 = 0;
-        he->unk_8123 = 0;
-        hl->unk_8123 = 0;
+        he->lost = 0;
+        hl->lost = 0;
+        he->lost_no_road = 0;
+        hl->lost_no_road = 0;
         date();
         hook(g_sim_hooks.graphview_draw);
         hook(g_sim_hooks.soulview_age);
@@ -327,8 +327,8 @@ static void run_phase(int speed)
             souls_gate_arrivals();
             souls_siphon_release();
         }
-        he->unk_810f = he->unk_810b ? per_soul(he->unk_810b) : 0;
-        hl->unk_810f = hl->unk_810b ? per_soul(hl->unk_810b) : 0;
+        he->arrival_income = he->arrivals ? per_soul(he->arrivals) : 0;
+        hl->arrival_income = hl->arrivals ? per_soul(hl->arrivals) : 0;
         if (souls_gate_arrived != 0) {
             uint32_t v = per_soul(souls_gate_arrived);
             bignum_add(&g_state.pennies, v);
@@ -365,8 +365,8 @@ static void run_phase(int speed)
         g_sim.step_count = 0;
         g_state.lost_souls = g_state.unk_626598;
         phase_done(60);
-        he->unk_8117 = he->unk_8113 ? per_soul(he->unk_8113) * 2 : 0;
-        hl->unk_8117 = hl->unk_8113 ? per_soul(hl->unk_8113) * 2 : 0;
+        he->lost_cost = he->lost ? per_soul(he->lost) * 2 : 0;
+        hl->lost_cost = hl->lost ? per_soul(hl->lost) * 2 : 0;
         if (g_state.unk_626598 != 0) {
             uint32_t v = per_soul(g_state.unk_626598);
             bignum_sub(&g_state.pennies, v * 2);

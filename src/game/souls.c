@@ -91,15 +91,15 @@ static uint8_t marker_frame(unsigned i) { return i < 8 ? g_state.unk_5f7400[i] :
 
 /* 0x4599f4: n SOULs of category cat (0..13) settle: they leave the ledger
  * row cat (taken from its belief columns in proportion) and are counted
- * in hist_b[kind][j].unk_04 (arrived this pass; 0x4591bf moves them on). */
+ * in hist_b[kind][j].moved (arrived this pass; 0x4591bf moves them on). */
 static void ledger_take(unsigned cat, uint32_t n)
 {
     if (n == 0)
         return;
     PlaneStats *r = realm_cur();
     unsigned kind = cat < 7 ? cat : cat - 7;
-    PlaneStatRow *row = &r->unk_7a08[cat];
-    uint32_t total = row->unk_00;
+    PlaneStatRow *row = &r->ledger[cat];
+    uint32_t total = row->total;
     uint32_t done = 0;
     for (int j = 0; j < 16; j++) {
         uint32_t have = row->v[j];
@@ -108,15 +108,15 @@ static void ledger_take(unsigned cat, uint32_t n)
         uint32_t t = mul_div_clamp(have, total, n);
         if (have < t)
             t = have;
-        r->hist_b[kind * 16 + j].unk_04 += t;
-        if (row->unk_00 < t) {
-            done += row->unk_00;
-            row->v[j] -= row->unk_00;
-            row->unk_00 = 0;
+        r->hist_b[kind * 16 + j].moved += t;
+        if (row->total < t) {
+            done += row->total;
+            row->v[j] -= row->total;
+            row->total = 0;
         } else {
             done += t;
             row->v[j] -= t;
-            row->unk_00 -= t;
+            row->total -= t;
         }
     }
     uint32_t rest = n - done;
@@ -126,28 +126,28 @@ static void ledger_take(unsigned cat, uint32_t n)
         uint32_t have = row->v[j];
         if (have == 0)
             continue;
-        uint32_t *arr = &r->hist_b[kind * 16 + j].unk_04;
+        uint32_t *arr = &r->hist_b[kind * 16 + j].moved;
         if (have < rest) {
-            if (row->unk_00 < have) {
+            if (row->total < have) {
                 row->v[j] = 0;
-                *arr += row->unk_00;
-                rest -= row->unk_00;
-                row->unk_00 = 0;
+                *arr += row->total;
+                rest -= row->total;
+                row->total = 0;
             } else {
                 row->v[j] = 0;
                 *arr += have;
-                row->unk_00 -= have;
+                row->total -= have;
                 rest -= have;
             }
         } else {
-            if (row->unk_00 < rest) {
+            if (row->total < rest) {
                 row->v[j] = 0;
-                *arr += row->unk_00;
-                row->unk_00 = 0;
+                *arr += row->total;
+                row->total = 0;
             } else {
                 row->v[j] -= rest;
                 *arr += rest;
-                row->unk_00 -= rest;
+                row->total -= rest;
             }
             break;
         }
@@ -159,19 +159,19 @@ static void ledger_take(unsigned cat, uint32_t n)
 static void settle_move(PlaneStats *r, int k, int j, int b, uint32_t t)
 {
     PlaneStatHist *hb = &r->hist_b[k * 16 + j], *ha = &r->hist_a[k * 16 + j];
-    hb->unk_04 -= t;
-    hb->unk_00 -= t;
+    hb->moved -= t;
+    hb->total -= t;
     hb->v[b] -= t;
-    ha->unk_00 += t;
+    ha->total += t;
     ha->v[b] += t;
-    r->unk_7820[k] += t;
+    r->residents_by_kind[k] += t;
     g_state.unk_5fa600[k] -= t;
-    r->unk_77e0[j] += t;
+    r->residents_by_belief[j] += t;
     g_state.unk_5b2f10[j] -= t;
 }
 
 /* 0x4591bf: end of the flow. The SOULs that settled this pass
- * (hist_b[k][j].unk_04 of the hist_b.unk_00 expected) move from hist_b
+ * (hist_b[k][j].moved of the hist_b.total expected) move from hist_b
  * into hist_a, keeping their age buckets: in proportion, then the rest
  * from the first buckets. */
 static void settle_arrivals(void)
@@ -180,8 +180,8 @@ static void settle_arrivals(void)
     for (int k = 0; k < 7; k++) {
         for (int j = 0; j < 16; j++) {
             PlaneStatHist *hb = &r->hist_b[k * 16 + j];
-            uint32_t expect = hb->unk_00;
-            uint32_t arrived = hb->unk_04;
+            uint32_t expect = hb->total;
+            uint32_t arrived = hb->moved;
             uint32_t done = 0;
             if (arrived != 0) {
                 for (int b = 0; b < 32; b++) {
@@ -218,7 +218,7 @@ static void settle_arrivals(void)
                     }
                 }
             }
-            hb->unk_04 = 0;
+            hb->moved = 0;
         }
     }
 }
@@ -228,7 +228,7 @@ static void settle_arrivals(void)
 static void mask_clear(unsigned g, unsigned cat) { grp(g)->mask &= (uint16_t)~(1u << cat); }
 
 /* 0x4586ca: up to n of the walking group's SOULs wait in the realm's
- * siphons (capacity unk_7f34, held unk_7f38, by category unk_7ef0[]);
+ * siphons (siphon_capacity, held siphoned, by category siphoned_by_cat[]);
  * if all fit, the whole group goes in. Returns n as clamped to the room
  * (the original's return; not what was moved). */
 static uint32_t siphon_store_(unsigned g, uint32_t n);
@@ -244,10 +244,10 @@ static uint32_t siphon_store_(unsigned g, uint32_t n)
     PlaneStats *r = realm_cur();
     uint32_t total0 = walk_total;
     bool all = false;
-    if (r->unk_7f34 == 0)
+    if (r->siphon_capacity == 0)
         return 0;
-    if (r->unk_7f34 < r->unk_7f38 + n) {
-        n = r->unk_7f34 - r->unk_7f38;
+    if (r->siphon_capacity < r->siphoned + n) {
+        n = r->siphon_capacity - r->siphoned;
         if (n == 0)
             return 0;
     } else {
@@ -260,24 +260,24 @@ static uint32_t siphon_store_(unsigned g, uint32_t n)
         uint32_t got = 0;
         if (all) {
             if (walk_cat[k] != 0) {
-                r->unk_7ef0[k] += walk_cat[k];
+                r->siphoned_by_cat[k] += walk_cat[k];
                 ledger_take(k, walk_cat[k]);
             }
             if (walk_cat[k + 7] != 0) {
-                r->unk_7ef0[k + 7] += walk_cat[k + 7];
+                r->siphoned_by_cat[k + 7] += walk_cat[k + 7];
                 ledger_take(k + 7, walk_cat[k + 7]);
             }
             got = walk_cat[k + 7] + walk_cat[k];
-            r->unk_7f38 += walk_cat[k + 7] + walk_cat[k];
+            r->siphoned += walk_cat[k + 7] + walk_cat[k];
             walk_cat[k] = 0;
             walk_cat[k + 7] = 0;
         } else {
             uint32_t t;
             if (walk_cat[k] != 0 && (t = mul_div_clamp(walk_cat[k], total0, n)) != 0) {
                 moved += t;
-                r->unk_7ef0[k] += t;
+                r->siphoned_by_cat[k] += t;
                 ledger_take(k, t);
-                r->unk_7f38 += t;
+                r->siphoned += t;
                 walk_cat[k] -= t;
                 got = t;
                 if (walk_cat[k] == 0)
@@ -286,9 +286,9 @@ static uint32_t siphon_store_(unsigned g, uint32_t n)
             if (walk_cat[k + 7] != 0 && (t = mul_div_clamp(walk_cat[k + 7], total0, n)) != 0) {
                 got += t;
                 moved += t;
-                r->unk_7ef0[k + 7] += t;
+                r->siphoned_by_cat[k + 7] += t;
                 ledger_take(k + 7, t);
-                r->unk_7f38 += t;
+                r->siphoned += t;
                 walk_cat[k + 7] -= t;
                 if (walk_cat[k + 7] == 0)
                     mask_clear(g, k + 7);
@@ -300,16 +300,16 @@ static uint32_t siphon_store_(unsigned g, uint32_t n)
         }
     }
     if (all) {
-        r->unk_7f38 += walk_cat[14] + walk_cat[15];
-        r->unk_7ef0[14] += walk_cat[14];
-        r->unk_7ef0[15] += walk_cat[15];
+        r->siphoned += walk_cat[14] + walk_cat[15];
+        r->siphoned_by_cat[14] += walk_cat[14];
+        r->siphoned_by_cat[15] += walk_cat[15];
         walk_cat[14] = walk_cat[15] = 0;
     } else {
         if (walk_cat[14] != 0) {
             uint32_t t = mul_div_clamp(walk_cat[14], total0, n);
             moved += t;
-            r->unk_7ef0[14] += t;
-            r->unk_7f38 += t;
+            r->siphoned_by_cat[14] += t;
+            r->siphoned += t;
             walk_cat[14] -= t;
             if (walk_cat[14] == 0)
                 mask_clear(g, 14);
@@ -321,15 +321,15 @@ static uint32_t siphon_store_(unsigned g, uint32_t n)
         if (walk_cat[15] != 0) {
             uint32_t t = mul_div_clamp(walk_cat[15], total0, n);
             moved += t;
-            r->unk_7ef0[15] += t;
-            r->unk_7f38 += t;
+            r->siphoned_by_cat[15] += t;
+            r->siphoned += t;
             walk_cat[15] -= t;
             if (walk_cat[15] == 0)
                 mask_clear(g, 15);
         }
     }
     /* 0x47d67d (Soulview) is called here; it does nothing. */
-    r->unk_7f38 = umin(r->unk_7f38, r->unk_7f34);
+    r->siphoned = umin(r->siphoned, r->siphon_capacity);
     if (all)
         walk_total = 0;
     else
@@ -339,7 +339,7 @@ static uint32_t siphon_store_(unsigned g, uint32_t n)
 
 /* 0x458cf1: n of the walking group's SOULs (at road cell (x, y)) found
  * nowhere to go. Siphons take what they can; the rest are lost
- * (unk_809f[cat], unk_8113, unk_626598 -> lost_souls). */
+ * (lost_by_cat[cat], lost, unk_626598 -> lost_souls). */
 static void souls_lose(int x, int y, unsigned g, uint32_t n)
 {
     PlaneStats *r = realm_cur();
@@ -374,7 +374,7 @@ static void souls_lose(int x, int y, unsigned g, uint32_t n)
                 c = walk_cat[k + 7] + walk_cat[k];
                 walk_cat[k] = walk_cat[k + 7] = 0;
             }
-            r->unk_809f[k] += c;
+            r->lost_by_cat[k] += c;
             sum += c;
             if (walk_best_n < c) {
                 walk_best_n = c;
@@ -401,19 +401,19 @@ static void souls_lose(int x, int y, unsigned g, uint32_t n)
             c15 = walk_cat[15];
             walk_cat[14] = walk_cat[15] = 0;
         }
-        r->unk_809f[14] += c14;
+        r->lost_by_cat[14] += c14;
         if (walk_best_n < c14)
             walk_best_cat = 7;
         sum += c14 + c15;
-        r->unk_809f[15] += c14; /* (sic) c14, not c15 */
+        r->lost_by_cat[15] += c14; /* (sic) c14, not c15 */
         if (walk_best_n < c15)
             walk_best_cat = 8;
         if (part) {
-            r->unk_8113 += sum;
+            r->lost += sum;
             g_state.unk_626598 += sum;
             walk_total -= sum;
         } else {
-            r->unk_8113 += walk_total;
+            r->lost += walk_total;
             g_state.unk_626598 += walk_total;
             walk_total = 0;
         }
@@ -427,12 +427,12 @@ static void souls_lose(int x, int y, unsigned g, uint32_t n)
 
 /* ---- Groups ------------------------------------------------------------------ */
 
-/* 0x4599a8: is g the newest group of some category (unk_7e68[])? */
+/* 0x4599a8: is g the newest group of some category (newest_group[])? */
 static bool group_is_newest(unsigned g)
 {
     const PlaneStats *r = realm_cur();
     for (int i = 0; i < 16; i++)
-        if (r->unk_7e68[i] == g)
+        if (r->newest_group[i] == g)
             return true;
     return false;
 }
@@ -480,8 +480,8 @@ static void group_free(int x, int y, unsigned g)
 
 /* 0x45ddf0: the group's total is split over its categories again, by
  * each category's share of all SOULs put on the roads this year
- * (unk_7eac[]); the newest group of a category (unk_7e68[]) takes the
- * category's remainder. Rounding carries over to the next group
+ * (on_roads_by_cat[]); the newest group of a category (newest_group[])
+ * takes the category's remainder. Rounding carries over to the next group
  * (unk_6265a0, unk_57e020; both saved). */
 static void group_unpack(unsigned g)
 {
@@ -502,26 +502,26 @@ static void group_unpack(unsigned g)
     uint32_t sum = 0;
     for (int c = 0; c < 16; c++)
         if (m & 1u << c)
-            sum += r->unk_7eac[c];
+            sum += r->on_roads_by_cat[c];
     if (sum == 0)
         return;
     uint32_t got = 0;
     for (int c = 0; c < 16; c++) {
-        if (!(m & 1u << c) || r->unk_7eac[c] == 0)
+        if (!(m & 1u << c) || r->on_roads_by_cat[c] == 0)
             continue;
         uint32_t t;
-        if (r->unk_7e68[c] == g)
-            t = r->unk_7eac[c];
+        if (r->newest_group[c] == g)
+            t = r->on_roads_by_cat[c];
         else
-            t = mul_div_clamp(r->unk_7eac[c], sum, s->count);
-        if (r->unk_7eac[c] < t) {
-            g_state.unk_6265a0 += t - r->unk_7eac[c];
-            t = r->unk_7eac[c];
+            t = mul_div_clamp(r->on_roads_by_cat[c], sum, s->count);
+        if (r->on_roads_by_cat[c] < t) {
+            g_state.unk_6265a0 += t - r->on_roads_by_cat[c];
+            t = r->on_roads_by_cat[c];
         }
-        if (r->unk_7e68[c] != g && r->unk_7eac[c] <= t)
-            t = r->unk_7eac[c] - 1;
+        if (r->newest_group[c] != g && r->on_roads_by_cat[c] <= t)
+            t = r->on_roads_by_cat[c] - 1;
         if (s->count < t + got) {
-            if (r->unk_7e68[c] == g) {
+            if (r->newest_group[c] == g) {
                 uint32_t over = (t + got) - s->count;
                 g_state.unk_57e020 += over;
                 s->count += over;
@@ -532,8 +532,8 @@ static void group_unpack(unsigned g)
         }
         walk_cat[c] += t;
         walk_total += t;
-        r->unk_7eac[c] -= t;
-        r->unk_7ea8 -= t;
+        r->on_roads_by_cat[c] -= t;
+        r->on_roads -= t;
         sum -= t;
         got += t;
     }
@@ -939,19 +939,19 @@ static uint16_t omnibolge_absorb(int x, int y, unsigned g)
             all = true;
         if (want == 0)
             continue;
-        PlaneStatRow *row = &r->unk_7a08[c];
+        PlaneStatRow *row = &r->ledger[c];
         uint32_t tk = 0;
         for (unsigned j = 0; j < 16; j++) {
             uint32_t have = row->v[j];
             if (have == 0)
                 continue;
-            uint32_t t = mul_div_clamp(have, row->unk_00, want);
+            uint32_t t = mul_div_clamp(have, row->total, want);
             if (have < t)
                 t = have;
             if (room - got < t)
                 t = room - got;
             row->v[j] -= t;
-            row->unk_00 -= t;
+            row->total -= t;
             tk += t;
             got += t;
             bignum_add(&r->souls, t);
@@ -1417,16 +1417,23 @@ static void dirs_shuffle(void)
     }
 }
 
+/* Entry i & 127 of the original's set-9 list (entry 0 is the count). */
+static CellXY set9_entry(const PlaneStats *r, unsigned i)
+{
+    i &= 127;
+    return i != 0 ? r->set9[i - 1] : (CellXY){r->n_set9, r->unk_78c5};
+}
+
 /* 0x45afde: the walk ended with SOULs left but saw a set-9 building
  * (unk_63041c/unk_630424, the one with the most room): the group rides to
- * another set-9 building (random start in the realm's list unk_78c4,
- * [0][0] = count) with a road within 3 cells, filling the visited ones'
- * load (+1) on the way. Returns 0 and the road cell to continue from, or
- * -1 when there is none (the SOULs are then lost at (cx, cy)). */
+ * another set-9 building (random start in the realm's list set9[]) with a
+ * road within 3 cells, filling the visited ones' load (+1) on the way.
+ * Returns 0 and the road cell to continue from, or -1 when there is none
+ * (the SOULs are then lost at (cx, cy)). */
 static int take_portal(int8_t px, int8_t py, unsigned g, int cx, int cy, int *ox, int *oy)
 {
     PlaneStats *r = realm_cur();
-    uint8_t n = r->unk_78c4[0][0];
+    uint8_t n = r->n_set9;
     if (n < 2) {
         souls_lose(cx, cy, g, walk_total);
         return -1;
@@ -1435,7 +1442,8 @@ static int take_portal(int8_t px, int8_t py, unsigned g, int cx, int cy, int *ox
     uint8_t tries = 0;
     int fx = -1, fy = -1;
     do {
-        uint8_t sx = r->unk_78c4[i & 127][0], sy = r->unk_78c4[i & 127][1];
+        CellXY at = set9_entry(r, i);
+        uint8_t sx = at.x, sy = at.y;
         if (sx < 100 && ((int)sx != px || (int)sy != py)) {
             if (portal_group(sx, sy) == g) {
                 i++;
@@ -1461,7 +1469,8 @@ static int take_portal(int8_t px, int8_t py, unsigned g, int cx, int cy, int *ox
     }
     uint32_t left = walk_total;
     for (unsigned k = 1; k <= n; k++) {
-        uint8_t sx = r->unk_78c4[k & 127][0], sy = r->unk_78c4[k & 127][1];
+        CellXY at = set9_entry(r, k);
+        uint8_t sx = at.x, sy = at.y;
         if (portal_group(sx, sy) == g && portal_mark(sx, sy) != g) {
             portal_mark_set(sx, sy, g);
             uint32_t load = sc_u32(sx, sy, 1);
@@ -1480,7 +1489,7 @@ static int take_portal(int8_t px, int8_t py, unsigned g, int cx, int cy, int *ox
     }
     if (left != 0) {
         souls_lose(cx, cy, g, left);
-        r->unk_811b += left;
+        r->lost_at_ports += left;
     }
     *ox = fx;
     *oy = fy;
@@ -1595,9 +1604,9 @@ bool souls_flow(unsigned max_groups)
         walk_max_depth = 0;
         stat_walks = 0;
         stat_groups_walked = 0;
-        r->unk_811b = 0;
+        r->lost_at_ports = 0;
         for (int c = 0; c < 16; c++)
-            r->unk_809f[c] = 0;
+            r->lost_by_cat[c] = 0;
         if (!souls_in_hell()) {
             if (souls_to_heaven != 0) {
                 souls_gate_spawn(souls_to_heaven, g_state.unk_593240[6], -1);
@@ -1658,12 +1667,12 @@ bool souls_flow(unsigned max_groups)
             }
     settle_arrivals();
     for (int c = 0; c < 16; c++) {
-        r->unk_7eac[c] = 0;
-        r->unk_7e48[c][0] = 0;
-        r->unk_7e48[c][1] = 0;
-        r->unk_7e68[c] = 0;
+        r->on_roads_by_cat[c] = 0;
+        r->newest_pos[c].x = 0;
+        r->newest_pos[c].y = 0;
+        r->newest_group[c] = 0;
     }
-    r->unk_7ea8 = 0;
+    r->on_roads = 0;
     flow_x = flow_y = 0;
     flow_done = 1;
     (void)walk_start_x, (void)walk_start_y, (void)stat_65fe5c;

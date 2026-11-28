@@ -670,8 +670,8 @@ static void loan_panel(void)
         font_colors(0x1a, 0x1a);
         gfx_font_select(FONT);
         uint32_t avail = CAP(set19, g_index);
-        if (realm->unk_80ef < 0x14) {
-            int8_t c = (int8_t)(realm->unk_80ef + 1);
+        if (realm->loans < 0x14) {
+            int8_t c = (int8_t)(realm->loans + 1);
             if (hell) {
                 snprintf(buf, sizeof buf, "Loan Available: %s\010" /* 0x6616f0 */, fmt_thousands(num, avail));
                 text_at(0x62, 0xa0, &r, buf, GFX_TEXT_NOJUSTIFY);
@@ -746,8 +746,8 @@ static void loan_action(void)
         if (ask("Are your sure you want to take out this loan?" /* 0x661830 */,
                 "&You Bet!\0~&No Way\0" /* 0x66181c */) == 1) {
             s->b[5] = 100;
-            realm->unk_80ef++;
-            s->b[6] = realm->unk_80ef;
+            realm->loans++;
+            s->b[6] = realm->loans;
             uint32_t amount = CAP(set19, g_index);
             sim_cell_set_u32(s, 1, amount);
             bignum_add(&g_state.pennies, amount);
@@ -759,7 +759,7 @@ static void loan_action(void)
     } else {
         bignum_sub(&g_state.pennies, owed);
         sim_cell_set_u32(s, 1, 0);
-        realm->unk_80ef--;
+        realm->loans--;
         g_build.status_dirty = 1;
         loan_panel();
     }

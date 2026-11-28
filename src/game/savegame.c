@@ -246,11 +246,45 @@ static void sim_cell_fields(Ser *s, SimCell *c, unsigned set)
     }
 }
 
+static void s_xy(Ser *s, CellXY *p, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        s_u8(s, &p[i].x), s_u8(s, &p[i].y);
+}
+
 static void s_hist(Ser *s, PlaneStatHist *h)
 {
-    s_u32(s, &h->unk_00), s_u32(s, &h->unk_04);
+    s_u32(s, &h->total), s_u32(s, &h->moved);
     s_u32s(s, h->v, 32);
     s_u8(s, &h->unk_88);
+}
+
+/* The parts the realm record and the graph summaries share. */
+static void s_zone_totals(Ser *s, RealmZoneTotals *z)
+{
+    s_u32s(s, z->temp, 7);
+    s_u32s(s, z->temp2, 7);
+    s_u32s(s, z->perm, 7);
+    s_u32s(s, z->perm2, 7);
+    s_u32s(s, z->capacity, 8);
+    if (s->ver > 7179)
+        s_u32s(s, z->idle_capacity, 8);
+}
+
+static void s_labor(Ser *s, RealmLabor *l)
+{
+    s_u32(s, &l->trained), s_u32(s, &l->workforce), s_u32(s, &l->shortfall), s_u32(s, &l->surplus);
+    s_u32(s, &l->lent);
+    s_u32s(s, l->jobs, 9);
+    s_u32(s, &l->wages), s_u32(s, &l->road_upkeep);
+}
+
+static void s_facilities(Ser *s, RealmFacilities *f)
+{
+    s_u32s(s, f->capacity, 5);
+    if (s->ver > 7179)
+        s_u32s(s, f->idle_capacity, 5);
+    s_u32s(s, f->used, 5);
 }
 
 /* The statistics record after the cells of Hell and Heaven. */
@@ -261,62 +295,56 @@ static void s_plane_stats(Ser *s, PlaneStats *t)
         s_hist(s, &t->hist_a[i]);
     for (int i = 0; i < 112; i++)
         s_hist(s, &t->hist_b[i]);
-    s_u32s(s, t->unk_77e0, 16);
-    s_u32s(s, t->unk_7820, 16);
-    s_bytes(s, &t->ports[0][0], sizeof t->ports);
+    s_u32s(s, t->residents_by_belief, 16);
+    s_u32s(s, t->residents_by_kind, 16);
+    s_xy(s, t->ports, 50);
     if (v > 7109)
-        s_bytes(s, &t->unk_79c4[0][0], sizeof t->unk_79c4);
-    s_bytes(s, &t->unk_78c4[0][0], sizeof t->unk_78c4);
+        s_xy(s, t->banks, 20);
+    s_u8(s, &t->n_set9), s_u8(s, &t->unk_78c5);
+    s_xy(s, t->set9, 127);
     s_u32s(s, t->unk_79ec, 7);
     for (int i = 0; i < 16; i++) {
-        s_u32(s, &t->unk_7a08[i].unk_00);
-        s_u32s(s, t->unk_7a08[i].v, 16);
+        s_u32(s, &t->ledger[i].total);
+        s_u32s(s, t->ledger[i].v, 16);
     }
-    s_bytes(s, &t->unk_7e48[0][0], sizeof t->unk_7e48);
-    s_u32s(s, t->unk_7e68, 16);
-    s_u32(s, &t->unk_7ea8);
-    s_u32s(s, t->unk_7eac, 16);
+    s_xy(s, t->newest_pos, 16);
+    s_u32s(s, t->newest_group, 16);
+    s_u32(s, &t->on_roads);
+    s_u32s(s, t->on_roads_by_cat, 16);
     s_u32(s, &t->unk_7eec);
-    s_u32s(s, t->unk_7ef0, 16);
-    s_u32(s, &t->unk_7f30), s_u32(s, &t->unk_7f34), s_u32(s, &t->unk_7f38);
-    s_u32s(s, t->unk_7f3c, 7);
-    s_u32s(s, t->unk_7f58, 7);
-    s_u32s(s, t->unk_7f74, 7);
-    s_u32s(s, t->unk_7f90, 7);
-    s_u32s(s, t->unk_7fac, 8);
-    if (v > 7179)
-        s_u32s(s, t->unk_7fcc, 8);
+    s_u32s(s, t->siphoned_by_cat, 16);
+    s_u32(s, &t->n_siphons), s_u32(s, &t->siphon_capacity), s_u32(s, &t->siphoned);
+    s_zone_totals(s, &t->zones);
     s_u32(s, &t->population);
-    s_u32s(s, t->unk_7ff0, 21);
-    s_u8(s, &t->n_ports), s_u8(s, &t->unk_8045), s_u8(s, &t->unk_8046);
-    s_u32(s, &t->unk_8047), s_u32(s, &t->unk_804b);
-    s_u32s(s, t->unk_804f, 5);
-    if (v > 7179)
-        s_u32s(s, t->unk_8063, 5);
-    s_u32s(s, t->unk_8077, 5);
-    s_u32s(s, t->unk_808b, 5);
-    s_u32s(s, t->unk_809f, 16);
-    s_u16(s, &t->n_zones), s_u16(s, &t->unk_80e1);
-    s_u32(s, &t->unk_80e3), s_u32(s, &t->unk_80e7), s_u32(s, &t->unk_80eb);
-    s_u8(s, &t->unk_80ef);
+    s_u32(s, &t->imported);
+    s_labor(s, &t->labor);
+    s_u32(s, &t->rate_a), s_u32(s, &t->rate_b), s_u32(s, &t->rate_c), s_u32(s, &t->rate_d);
+    s_u8(s, &t->n_ports), s_u8(s, &t->port_cursor), s_u8(s, &t->cost_level);
+    s_u32(s, &t->bank_capacity), s_u32(s, &t->n_banks);
+    s_facilities(s, &t->facilities);
+    s_u32s(s, t->advice, 5);
+    s_u32s(s, t->lost_by_cat, 16);
+    s_u16(s, &t->n_zones), s_u16(s, &t->zones_supplied);
+    s_u32(s, &t->rock_yield_left), s_u32(s, &t->station_unlinked), s_u32(s, &t->years_per_soul_sum);
+    s_u8(s, &t->loans);
     /* The original clamps on load; keep the file value so saves
      * round-trip, the clamp belongs to whoever applies the state. */
     s_u32(s, &t->unk_80f0), s_u32(s, &t->unk_80f4);
-    s_u8(s, &t->unk_80f8), s_u8(s, &t->unk_80f9), s_u8(s, &t->unk_80fa);
-    s_u8(s, &t->unk_80fb), s_u8(s, &t->unk_80fc);
+    s_u8(s, &t->avg_quotient), s_u8(s, &t->freeze_spread), s_u8(s, &t->freeze_target);
+    s_u8(s, &t->freeze_years), s_u8(s, &t->flock_activity);
     s_bignum_hi(s, &t->souls), s_u32(s, &t->souls.lo);
     if (v > 6999)
-        s_u16(s, &t->unk_8105), s_u16(s, &t->unk_8107), s_u16(s, &t->unk_8109);
+        s_u16(s, &t->unhappy_mix), s_u16(s, &t->unhappy_vibes), s_u16(s, &t->unhappy_neighbours);
     if (v > 7010)
-        s_u32(s, &t->unk_810b), s_u32(s, &t->unk_810f), s_u32(s, &t->unk_8113), s_u32(s, &t->unk_8117);
+        s_u32(s, &t->arrivals), s_u32(s, &t->arrival_income), s_u32(s, &t->lost), s_u32(s, &t->lost_cost);
     if (v > 7024)
-        s_u32(s, &t->unk_811b);
+        s_u32(s, &t->lost_at_ports);
     if (v > 7139)
-        s_u32(s, &t->unk_811f);
+        s_u32(s, &t->variety);
     if (v > 7165)
-        s_u32(s, &t->unk_8123);
+        s_u32(s, &t->lost_no_road);
     if (v > 7174)
-        s_u32(s, &t->unk_8127);
+        s_u32(s, &t->fate_lock_cost);
 }
 
 /* 0x48a83a save_load_plane / 0x481ba4 save_write_plane. The cells go
@@ -492,24 +520,18 @@ static void s_summaries(Ser *s, GameState *g)
         return; /* nothing below 7161 */
     for (int k = 0; k < 2; k++) {
         GraphSummary *r = &g->summary[k];
-        s_u32s(s, r->unk_000, 16);
-        s_bytes(s, &r->unk_040[0][0], sizeof r->unk_040);
-        s_u32s(s, r->unk_068, 7);
-        s_u32s(s, r->unk_084, 7);
-        s_u32s(s, r->unk_0a0, 7);
-        s_u32s(s, r->unk_0bc, 7);
-        s_u32s(s, r->unk_0d8, 8);
-        if (v > 7179)
-            s_u32s(s, r->unk_0f8, 8);
-        s_u32s(s, r->unk_118, 18);
-        s_u32s(s, r->unk_160, 5);
-        if (v > 7179)
-            s_u32s(s, r->unk_174, 5);
-        s_u32s(s, r->unk_188, 5);
-        s_u8(s, &r->unk_19c);
-        s_u32(s, &r->unk_19d), s_u32(s, &r->unk_1a1), s_u32(s, &r->unk_1a5), s_u32(s, &r->unk_1a9);
+        s_u32s(s, r->residents_by_belief, 16);
+        s_xy(s, r->banks, 20);
+        s_zone_totals(s, &r->zones);
+        s_u32(s, &r->population);
+        s_labor(s, &r->labor);
+        s_u32(s, &r->n_banks);
+        s_facilities(s, &r->facilities);
+        s_u8(s, &r->avg_quotient);
+        s_bignum_hi(s, &r->souls), s_u32(s, &r->souls.lo);
+        s_u32(s, &r->arrival_income), s_u32(s, &r->lost_cost);
         if (v > 7174)
-            s_u32(s, &r->unk_1ad);
+            s_u32(s, &r->fate_lock_cost);
     }
 }
 

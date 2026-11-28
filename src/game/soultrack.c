@@ -441,8 +441,8 @@ void soultrack_age(void)
             int8_t c = (int8_t)t->unk_1b;
             h->v[b]--;
             if (c >= 0 && c < 16) {
-                r->unk_7a08[c].v[t->unk_12 & 15]++;
-                r->unk_7a08[c].unk_00++;
+                r->ledger[c].v[t->unk_12 & 15]++;
+                r->ledger[c].total++;
             }
             if (t->unk_0c == 0)
                 realm_perm_sub(x, y, 1, entry > 0x5a, t->unk_11);
@@ -450,7 +450,7 @@ void soultrack_age(void)
                 realm_temp_sub(x, y, 1, entry > 0x5a, t->unk_11);
             t->unk_17 = soul_group_add(1, t->unk_1b, rx, ry);
         }
-        h->unk_00--;
+        h->total--;
     }
     changed(blk()->selected);
     /* (the original compares the plane with a byte past the records, which
@@ -486,7 +486,7 @@ uint8_t soultrack_pick_belief(const Rec26 *t)
     int n = 0;
     uint32_t total = 0;
     unsigned kind = t->unk_11;
-#define ADD(e) (total += zone_stat(kind, (e))->unk_00, list[n++] = (e))
+#define ADD(e) (total += zone_stat(kind, (e))->total, list[n++] = (e))
     ADD(t->unk_10 == GS_PLANE_HELL ? 2 : 3);
     ADD(0);
     ADD(1);
@@ -510,8 +510,8 @@ uint8_t soultrack_pick_belief(const Rec26 *t)
 #undef ADD
     uint32_t r = (uint32_t)rand_range(1, (int)total);
     int i = 0;
-    while (i < n - 1 && zone_stat(kind, list[i])->unk_00 < r) {
-        r -= zone_stat(kind, list[i])->unk_00;
+    while (i < n - 1 && zone_stat(kind, list[i])->total < r) {
+        r -= zone_stat(kind, list[i])->total;
         i++;
     }
     return list[i];

@@ -486,7 +486,7 @@ static void test_microview_bank(const char *stem)
         return; /* a loan running already */
     SimCell keep = *s;
     Bignum pennies = g_state.pennies;
-    uint8_t loans = realm_cur()->unk_80ef;
+    uint8_t loans = realm_cur()->loans;
     uint32_t amount = g_tables.set19[microview_state().index % 4].capacity;
     char name[32];
     png_win(stem, "micro_bank", mv);
@@ -496,12 +496,12 @@ static void test_microview_bank(const char *stem)
     g_answer = 1;
     CHECK(click_button(mv, MICROVIEW_LOAN));
     printf("  microview bank (%d,%d): loan of %u taken\n", x, y, amount);
-    CHECK(sim_cell_u32(s, 1) == amount && s->b[5] == 100 && realm_cur()->unk_80ef == loans + 1 && s->b[6] == loans + 1);
+    CHECK(sim_cell_u32(s, 1) == amount && s->b[5] == 100 && realm_cur()->loans == loans + 1 && s->b[6] == loans + 1);
     CHECK(bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies) + amount);
     snprintf(name, sizeof name, "micro_loan");
     png_win(stem, name, mv);
     CHECK(click_button(mv, MICROVIEW_LOAN)); /* repay */
-    CHECK(sim_cell_u32(s, 1) == 0 && realm_cur()->unk_80ef == loans);
+    CHECK(sim_cell_u32(s, 1) == 0 && realm_cur()->loans == loans);
     CHECK(bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies));
     *s = keep;
     g_state.pennies = pennies;
@@ -723,14 +723,15 @@ static void run_save(const char *path)
      * balanced / placed buildings in realm +0x8105 / +0x8109 as a side
      * effect, in the original too: undone below */
     PlaneStats *rh = &g_state.plane[1].stats, *rv = &g_state.plane[3].stats;
-    uint16_t c0[2][3] = {{rh->unk_8105, rh->unk_8107, rh->unk_8109}, {rv->unk_8105, rv->unk_8107, rv->unk_8109}};
+    uint16_t c0[2][3] = {{rh->unhappy_mix, rh->unhappy_vibes, rh->unhappy_neighbours},
+                         {rv->unhappy_mix, rv->unhappy_vibes, rv->unhappy_neighbours}};
 #define UNDO_COUNTS()                                                                                                  \
-    (rh->unk_8105 = c0[0][0], rh->unk_8107 = c0[0][1], rh->unk_8109 = c0[0][2], rv->unk_8105 = c0[1][0],               \
-     rv->unk_8107 = c0[1][1], rv->unk_8109 = c0[1][2])
+    (rh->unhappy_mix = c0[0][0], rh->unhappy_vibes = c0[0][1], rh->unhappy_neighbours = c0[0][2],                      \
+     rv->unhappy_mix = c0[1][0], rv->unhappy_vibes = c0[1][1], rv->unhappy_neighbours = c0[1][2])
     test_microview_zone(stem, GS_PLANE_HEAVEN);
     test_microview_zone(stem, GS_PLANE_HELL);
-    printf("  (realm +0x8105 / +0x8109 counted %d, %d / %d, %d)\n", rv->unk_8105 - c0[1][0], rv->unk_8109 - c0[1][2],
-           rh->unk_8105 - c0[0][0], rh->unk_8109 - c0[0][2]);
+    printf("  (realm +0x8105 / +0x8109 counted %d, %d / %d, %d)\n", rv->unhappy_mix - c0[1][0],
+           rv->unhappy_neighbours - c0[1][2], rh->unhappy_mix - c0[0][0], rh->unhappy_neighbours - c0[0][2]);
     UNDO_COUNTS();
     CHECK(same_as(before, len0));
     test_microview_bank(stem);

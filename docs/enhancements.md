@@ -99,7 +99,7 @@ faithfully. These guards stay on regardless of the switch (marked
   memory is there.
 - Croupier spawn failure, `bt_dice_start` 0x4438ed (`game/badthings.c`):
   the original writes the object's fields past the object table.
-- `game/economy.c` (writes past `unk_7fac` / `unk_7fcc`),
+- `game/economy.c` (writes past `zones.capacity` / `zones.idle_capacity`),
   `game/newworld.c` (table index), `ui/microview_info.c`,
   `ui/tutorialwin.c`, `ui/slotdlg.c` (colour remap), `imuse/mixer.c`,
   `compbun/cmprsmgr.c` (block table): reads or writes past a table.

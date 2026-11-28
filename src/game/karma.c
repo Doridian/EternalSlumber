@@ -1048,7 +1048,7 @@ void karma_boat_step(int slot)
     } else if (!(f & 0x10)) {
         if (!(f & 0x40)) {
             if (!(f & 0x80)) {
-                if (realm_cur()->unk_811b == 0) {
+                if (realm_cur()->lost_at_ports == 0) {
                     int ddx = 0, ddy = 0;
                     switch (d) {
                     case 1: ddy = -1; break;
@@ -1089,7 +1089,7 @@ void karma_boat_step(int slot)
             o->fade = (uint8_t)((o->fade & 0xf8) | (ctr - 1));
         }
     } else if (ctr == 0) {
-        if (realm_cur()->unk_811b == 0)
+        if (realm_cur()->lost_at_ports == 0)
             o->fade &= 0xef;
         else
             o->fade = (uint8_t)((o->fade & 0xf8) | 4);
@@ -1116,13 +1116,13 @@ void karma_year(void)
 {
     PlaneStats *r = realm_cur();
     int roll = rand_range(0, 6);
-    uint8_t n = r->unk_78c4[0][0];
+    uint8_t n = r->n_set9;
     if (roll != 0 || g_state.boat_count >= 9 || g_state.boat_count >= n || n <= 1)
         return;
     unsigned i = (uint8_t)rand_range(1, n);
     if (i > 127)
         return; /* past the list (the original reads the next fields) */
-    int px = (int8_t)r->unk_78c4[i][0], py = (int8_t)r->unk_78c4[i][1];
+    int px = (int8_t)r->set9[i - 1].x, py = (int8_t)r->set9[i - 1].y;
     if (mc(px, py) & 2)
         return;
     if (!in_map(px, py))

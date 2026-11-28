@@ -153,13 +153,13 @@ unsigned soul_group_add(uint32_t n, unsigned cat, int x, int y)
         g = (unsigned)next_free_group;
         group_next_free();
     }
-    r->unk_7ea8 += n;
-    r->unk_7eac[cat] += n;
+    r->on_roads += n;
+    r->on_roads_by_cat[cat] += n;
     soul_group_set(x, y, g);
-    if ((int8_t)r->unk_7e48[cat][0] * 100 + (int8_t)r->unk_7e48[cat][1] < (int8_t)x * 100 + (int8_t)y) {
-        r->unk_7e68[cat] = g;
-        r->unk_7e48[cat][0] = (uint8_t)x;
-        r->unk_7e48[cat][1] = (uint8_t)y;
+    if ((int8_t)r->newest_pos[cat].x * 100 + (int8_t)r->newest_pos[cat].y < (int8_t)x * 100 + (int8_t)y) {
+        r->newest_group[cat] = g;
+        r->newest_pos[cat].x = (uint8_t)x;
+        r->newest_pos[cat].y = (uint8_t)y;
     }
     SoulGroup *s = &g_state.soul_groups[g & (GS_SOUL_GROUPS - 1)];
     s->count += n;
@@ -250,8 +250,8 @@ unsigned souls_reincarnate(uint32_t n, int8_t j, int rx, int ry, uint8_t cx, uin
                 g_state.unk_638670[7] += t;
                 c = 15;
             }
-            r->unk_7a08[c].v[0] += t;
-            r->unk_7a08[c].unk_00 += t;
+            r->ledger[c].v[0] += t;
+            r->ledger[c].total += t;
             leave_perm(cx, cy, t, special, kind);
             last = leave_to_road(t, (unsigned)c, rx, ry);
         }
@@ -260,8 +260,8 @@ unsigned souls_reincarnate(uint32_t n, int8_t j, int rx, int ry, uint8_t cx, uin
             uint32_t t = mul_div_clamp(planet_weight(j, i), w, n);
             if (t == 0)
                 continue;
-            r->unk_7a08[i + 7].v[j & 15] += t;
-            r->unk_7a08[i + 7].unk_00 += t;
+            r->ledger[i + 7].v[j & 15] += t;
+            r->ledger[i + 7].total += t;
             leave_perm(cx, cy, t, special, kind);
             last = leave_to_road(t, (unsigned)(i + 7), rx, ry);
         }
@@ -324,7 +324,7 @@ static void footprint_next(int i, uint8_t *cx, uint8_t *cy)
 
 /* One step of the departure test: of `share` residents, how many leave
  * by chance (0x45f382: the cell's +0x11 rate per 0x421, times the realm's
- * unk_80f8 percent, rounded up by a draw when 0). */
+ * avg_quotient percent, rounded up by a draw when 0). */
 static uint32_t departures(uint8_t rate, uint8_t pct, uint32_t share, uint32_t limit)
 {
     uint32_t d = (uint32_t)pct * mul_div_clamp(rate, 0x421, share) / 100;
@@ -338,11 +338,12 @@ static uint32_t departures(uint8_t rate, uint8_t pct, uint32_t share, uint32_t l
 
 /* 0x45f382: one zone building (origin (x, y)) in the zone scan. Its
  * permanent residents are split over the beliefs j by the realm's mix
- * (unk_77e0[j] of the population); of each share, the oldest age buckets
+ * (residents_by_belief[j] of the population); of each share, the oldest age buckets
  * v[0] and v[1] are due: v[0] leave in proportion, of v[1] a rate-based
  * part. Leavers go on to the next place (zone_exit_cat) on the nearest
  * road; without a road they are lost. The rest of the share counts age
- * steps in unk_04 for 0x445416. The building's SOUL-years (+10) shrink. */
+ * steps in hist_a[].moved for 0x445416. The building's SOUL-years (+10)
+ * shrink. */
 static void zone_cell_update(uint8_t x, uint8_t y)
 {
     PlaneStats *r = realm_cur();
@@ -358,7 +359,7 @@ static void zone_cell_update(uint8_t x, uint8_t y)
     int special;
     int nk = zone_kinds(e, x, y, kinds, &special);
     uint32_t rpop = r->population;
-    uint8_t pct = r->unk_80f8;
+    uint8_t pct = r->avg_quotient;
     int rx, ry;
     bool noroad = souls_area_search(x, y, size, 3, &rx, &ry) == AREA_NONE;
     uint8_t cx = x, cy = y;
@@ -369,7 +370,7 @@ static void zone_cell_update(uint8_t x, uint8_t y)
         if (k != 7 && (perm = sc_u32(x, y, 2)) != 0) {
             for (int j = 0; j < 16; j++) {
                 uint32_t w;
-                if (!((j < 8 || j > 11) && (w = r->unk_77e0[j]) != 0))
+                if (!((j < 8 || j > 11) && (w = r->residents_by_belief[j]) != 0))
                     continue;
                 uint32_t share;
                 if (w == rpop) {
@@ -382,7 +383,7 @@ static void zone_cell_update(uint8_t x, uint8_t y)
                 if (share == 0)
                     continue;
                 PlaneStatHist *h = &r->hist_a[(k % 7) * 16 + j];
-                uint32_t tot = h->unk_00;
+                uint32_t tot = h->total;
                 if (tot == 0)
                     continue;
                 uint32_t a = h->v[0];
@@ -407,9 +408,9 @@ static void zone_cell_update(uint8_t x, uint8_t y)
                     d = share - got;
                 h->v[1] -= d;
                 moved += d;
-                r->unk_7820[k % 7] -= moved;
+                r->residents_by_kind[k % 7] -= moved;
                 g_state.unk_5fa600[k % 7] += moved;
-                r->unk_77e0[j] -= moved;
+                r->residents_by_belief[j] -= moved;
                 g_state.unk_5b2f10[j] += moved;
                 if (moved != 0) {
                     left_total += moved;
@@ -422,18 +423,18 @@ static void zone_cell_update(uint8_t x, uint8_t y)
                         if ((int8_t)c == -1) {
                             souls_reincarnate(moved, (int8_t)j, rx, ry, cx, cy);
                         } else {
-                            r->unk_7a08[c & 15].v[j] += moved;
-                            r->unk_7a08[c & 15].unk_00 += moved;
+                            r->ledger[c & 15].v[j] += moved;
+                            r->ledger[c & 15].total += moved;
                             leave_perm(cx, cy, moved, special, k);
                             leave_to_road(moved, (unsigned)(c & 15), rx, ry);
                         }
                     }
-                    h->unk_00 -= moved;
+                    h->total -= moved;
                 }
                 if (got < share) {
                     share -= got;
                     uint32_t st = departures(sc_u8(x, y, 0x11), pct, share, share);
-                    h->unk_04 += st;
+                    h->moved += st;
                 }
             }
         }
@@ -451,9 +452,9 @@ static void zone_cell_update(uint8_t x, uint8_t y)
         sc_set_u32(x, y, 10, sc_u32(x, y, 10) - d);
     }
     if (noroad && left_total != 0) {
-        r->unk_8113 += left_total;
+        r->lost += left_total;
         g_state.unk_626598 += left_total;
-        r->unk_8123 += left_total;
+        r->lost_no_road += left_total;
     }
 }
 
@@ -494,7 +495,7 @@ void souls_zone_evict(int x, int y, uint32_t n)
                 for (unsigned j = 0; j < 16; j++) {
                     uint32_t w;
                     if (!(((pass != 0 && (j < 8 || j > 11)) || (pass == 0 && (j & 4) == 0)) &&
-                          (w = r->unk_77e0[j]) != 0))
+                          (w = r->residents_by_belief[j]) != 0))
                         continue;
                     uint32_t s;
                     if (rpop == w) {
@@ -508,7 +509,7 @@ void souls_zone_evict(int x, int y, uint32_t n)
                         continue;
                     PlaneStatHist *h = &r->hist_a[(k % 7) * 16 + j];
                     PlaneStatHist *hb = &r->hist_b[(k % 7) * 16 + j];
-                    uint32_t tot = h->unk_00;
+                    uint32_t tot = h->total;
                     uint32_t out = 0;
                     if (pass == 0) {
                         out = s;
@@ -536,28 +537,28 @@ void souls_zone_evict(int x, int y, uint32_t n)
                     }
                     if (out == 0)
                         continue;
-                    r->unk_7820[k % 7] -= out;
+                    r->residents_by_kind[k % 7] -= out;
                     g_state.unk_5fa600[k % 7] += out;
-                    r->unk_77e0[j] -= out;
+                    r->residents_by_belief[j] -= out;
                     g_state.unk_5b2f10[j] += out;
                     if (!noroad) {
                         unsigned c;
                         if (pass == 0) {
                             c = k + 7u;
                         } else {
-                            r->unk_7a08[k % 7].v[j] += out;
-                            r->unk_7a08[k % 7].unk_00 += out;
+                            r->ledger[k % 7].v[j] += out;
+                            r->ledger[k % 7].total += out;
                             c = k;
                         }
                         leave_to_road(out, c, rx, ry);
-                        hb->unk_00 += out;
+                        hb->total += out;
                     }
-                    if (h->unk_00 < out || pass == 0) {
-                        h->unk_04 = h->unk_00;
-                        h->unk_00 = 0;
+                    if (h->total < out || pass == 0) {
+                        h->moved = h->total;
+                        h->total = 0;
                     } else {
-                        h->unk_04 += out;
-                        h->unk_00 -= out;
+                        h->moved += out;
+                        h->total -= out;
                     }
                 }
             }
@@ -565,8 +566,8 @@ void souls_zone_evict(int x, int y, uint32_t n)
         footprint_next(i, &cx, &cy);
     }
     if (noroad && n != 0) {
-        r->unk_8113 += n;
-        r->unk_8123 += n;
+        r->lost += n;
+        r->lost_no_road += n;
         g_state.unk_626598 += n;
     }
 }
@@ -646,7 +647,7 @@ void souls_gate_arrivals(void)
         return;
     uint32_t cap = 0;
     for (unsigned i = 0; i < n && i < 50; i++) {
-        uint8_t px = r->ports[i][0], py = r->ports[i][1];
+        uint8_t px = r->ports[i].x, py = r->ports[i].y;
         if (!mc_shade(px, py) && souls_area_search(px, py, gate_size(px, py), 1, NULL, NULL) != AREA_NONE)
             cap += gate_capacity(px, py);
     }
@@ -654,12 +655,12 @@ void souls_gate_arrivals(void)
         return;
     uint32_t total = 0;
     for (int c = 0; c < 16; c++)
-        total += r->unk_7a08[c].unk_00;
+        total += r->ledger[c].total;
     if (total == 0)
         return;
     uint32_t excess = cap < total ? total - cap : 0;
     for (unsigned i = 0; i < n && i < 50; i++) {
-        uint8_t px = r->ports[i][0], py = r->ports[i][1];
+        uint8_t px = r->ports[i].x, py = r->ports[i].y;
         if (mc_shade(px, py))
             continue;
         int rx, ry;
@@ -668,13 +669,13 @@ void souls_gate_arrivals(void)
         uint32_t c54 = gate_capacity(px, py);
         uint32_t share = excess == 0 ? mul_div_clamp(c54, cap, total) : c54;
         for (unsigned c = 0; c < 16; c++) {
-            if (r->unk_7a08[c].unk_00 == 0)
+            if (r->ledger[c].total == 0)
                 continue;
-            uint32_t t = mul_div_clamp(r->unk_7a08[c].unk_00, total, share);
+            uint32_t t = mul_div_clamp(r->ledger[c].total, total, share);
             if (t != 0) {
                 sc_add_u32(px, py, 1, t);
                 souls_gate_arrived += t;
-                r->unk_810b += t;
+                r->arrivals += t;
                 soul_group_add(t, c, rx, ry);
             }
         }
@@ -690,10 +691,10 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
     if (r->n_ports == 0)
         return false;
     int last = (int8_t)r->n_ports - 1;
-    if ((int8_t)r->unk_8045 <= last)
-        last = (int8_t)r->unk_8045;
-    r->unk_8045 = (uint8_t)last;
-    uint8_t i = r->unk_8045;
+    if ((int8_t)r->port_cursor <= last)
+        last = (int8_t)r->port_cursor;
+    r->port_cursor = (uint8_t)last;
+    uint8_t i = r->port_cursor;
     unsigned found = AREA_NONE, alt = AREA_NONE;
     int fx = 0, fy = 0, ax = 0, ay = 0;
     uint8_t px = 0, py = 0, bx = 0, by = 0;
@@ -702,8 +703,8 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
         i++;
         if ((int)(int8_t)r->n_ports <= (int)i)
             i = 0;
-        px = r->ports[i % 50][0];
-        py = r->ports[i % 50][1];
+        px = r->ports[i % 50].x;
+        py = r->ports[i % 50].y;
         if (mc_shade(px, py))
             continue;
         uint32_t cap = gate_capacity(px, py);
@@ -721,7 +722,7 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
         } else {
             found = souls_area_search(px, py, gate_size(px, py), 1, &fx, &fy);
         }
-    } while (found == AREA_NONE && (int)(int8_t)r->unk_8045 != (int)i);
+    } while (found == AREA_NONE && (int)(int8_t)r->port_cursor != (int)i);
     if (found == AREA_NONE) {
         if (alt == AREA_NONE)
             return false;
@@ -733,12 +734,12 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
     }
     sc_add_u32(px, py, 1, n);
     if ((int8_t)j >= 0)
-        r->unk_7a08[cat & 15].v[j & 15] += n;
-    r->unk_7a08[cat & 15].unk_00 += n;
+        r->ledger[cat & 15].v[j & 15] += n;
+    r->ledger[cat & 15].total += n;
     soul_group_add(n, cat, fx, fy);
-    r->unk_8045 = i;
+    r->port_cursor = i;
     souls_gate_arrived += n;
-    r->unk_810b += n;
+    r->arrivals += n;
     return true;
 }
 
@@ -751,14 +752,14 @@ static void special_pos(int i, int *x, int *y)
 
 /* 0x460b16: each siphon (set 30) puts the SOULs it holds (+1) back on a
  * road (+0xd/+0xe remember it), the realm's waiting categories
- * (unk_7ef0[]) in proportion; a siphon over its limit (capacity * 42,
+ * (siphoned_by_cat[]) in proportion; a siphon over its limit (capacity * 42,
  * halved in Hell near special structure 8, doubled in Heaven near 3 when
  * those are active, g_state.unk_638668) bursts. */
 void souls_siphon_release(void)
 {
     PlaneStats *r = realm_cur();
-    uint32_t left = r->unk_7f30;
-    uint32_t pool = r->unk_7f38;
+    uint32_t left = r->n_siphons;
+    uint32_t pool = r->siphoned;
     if (left == 0 || pool == 0)
         return;
     bool roads = false, found = false;
@@ -832,17 +833,17 @@ void souls_siphon_release(void)
                 if (rx != AREA_NONE) {
                     for (unsigned c = 0; c < 16; c++) {
                         uint32_t t;
-                        if (r->unk_7ef0[c] != 0 && (t = mul_div_clamp(r->unk_7ef0[c], pool, cnt)) != 0) {
+                        if (r->siphoned_by_cat[c] != 0 && (t = mul_div_clamp(r->siphoned_by_cat[c], pool, cnt)) != 0) {
                             soul_group_add(t, c, rx, ry);
-                            r->unk_7ef0[c] -= t;
-                            r->unk_7f38 -= t;
+                            r->siphoned_by_cat[c] -= t;
+                            r->siphoned -= t;
                         }
                     }
                 }
                 sc_set_u32(x, y, 1, 0);
             }
             if (--left == 0) {
-                r->unk_7f38 = 0;
+                r->siphoned = 0;
                 return;
             }
         }

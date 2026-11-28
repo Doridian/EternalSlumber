@@ -170,12 +170,12 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
             sip++;
             made++;
         }
-        r->unk_7f30 = (uint32_t)sip;
-        r->unk_7f34 = cap ? cap : 50000;
-        r->unk_7f38 = 0;
+        r->n_siphons = (uint32_t)sip;
+        r->siphon_capacity = cap ? cap : 50000;
+        r->siphoned = 0;
         for (int c = 0; c < 16; c++) {
-            r->unk_7ef0[c] = 100u * (uint32_t)(c + 1);
-            r->unk_7f38 += r->unk_7ef0[c];
+            r->siphoned_by_cat[c] = 100u * (uint32_t)(c + 1);
+            r->siphoned += r->siphoned_by_cat[c];
         }
     }
     /* trackers on the first groups found (Heaven, then Hell) */

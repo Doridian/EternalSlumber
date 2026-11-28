@@ -2,25 +2,20 @@
 /*
  * The Graphview (0x40b1c0-0x41722f): see ui/graphview.h.
  *
- * Layout of the summary records (g_state.summary[0] Heaven, [1] Hell) as
- * graph_history_record fills them from the realm record (PlaneStats):
- *   unk_000[16]   +0x77e0  SOULs per belief type (bit 0-1 HAHA/HOHO/OPRA/
- *                          OCRA, bit 2 RALF, bit 3 SUSA): tenet, belief graphs
- *   unk_040[20]   +0x79c4  {x, y} of the banks (count unk_118[17]): budget
- *   unk_068/084   +0x7f3c/+0x7f58  per zone kind: the population graph's
- *                          first bar ("PERMANENT" in its help text)
- *   unk_0a0/0bc   +0x7f74/+0x7f90  per zone kind: its second bar
- *   unk_0d8[8]    +0x7fac  capacity per zone kind; unk_0f8 +0x7fcc unusable
- *   unk_118[0]    +0x7fec  population; [1..16] +0x7ff4..+0x8030 (labor
- *                          graph: [1] .. [14] workforce, [15] wages, [16]
- *                          road costs); [17] +0x804b number of banks
- *   unk_160/174/188 [5]  +0x804f/+0x8063/+0x8077  capacity, unusable
- *                          capacity and population of gates, Karma stations,
- *                          topias, ports, training centres
- *   unk_19c       +0x80f8  average AQ/DQ
- *   unk_19d/1a1   +0x80fd  the realm's SOUL pool (bignum hi, lo)
- *   unk_1a5/1a9/1ad  +0x810f/+0x8117/+0x8127  SOUL income, lost SOULs,
- *                          fate lock costs
+ * The graphs read the summary records (g_state.summary[0] Heaven, [1]
+ * Hell, GraphSummary in game/state.h), which graph_history_record copies
+ * from the realm records once a year. What the graphs show of them:
+ *   residents_by_belief  tenet and belief graphs (bit 0-1 HAHA/HOHO/OPRA/
+ *                        OCRA, bit 2 RALF, bit 3 SUSA)
+ *   banks, n_banks       the ledger's loan payments
+ *   zones                the Population Graph: temp + temp2 the first bar
+ *                        ("PERMANENT" in its help text), perm + perm2 the
+ *                        second, capacity the frame, idle_capacity grey
+ *   labor                the Labor Graph and the ledger's wages / roads
+ *   facilities           the Structures Graph (FAC_* columns)
+ *   avg_quotient         average AQ/DQ
+ *   souls, population    the SOULs totals
+ *   arrival_income, lost_cost, fate_lock_cost  the ledger
  */
 #include "ui/graphview.h"
 
@@ -109,27 +104,18 @@ void graph_history_record(void)
     for (int k = 0; k < 2; k++) {
         GraphSummary *d = &g_state.summary[k];
         const PlaneStats *r = &g_state.plane[plane[k]].stats;
-        memcpy(d->unk_000, r->unk_77e0, sizeof d->unk_000);
-        memcpy(d->unk_040, r->unk_79c4, sizeof d->unk_040);
-        memcpy(d->unk_068, r->unk_7f3c, sizeof d->unk_068);
-        memcpy(d->unk_084, r->unk_7f58, sizeof d->unk_084);
-        memcpy(d->unk_0a0, r->unk_7f74, sizeof d->unk_0a0);
-        memcpy(d->unk_0bc, r->unk_7f90, sizeof d->unk_0bc);
-        memcpy(d->unk_0d8, r->unk_7fac, sizeof d->unk_0d8);
-        memcpy(d->unk_0f8, r->unk_7fcc, sizeof d->unk_0f8);
-        d->unk_118[0] = r->population;
-        for (int i = 1; i <= 16; i++)
-            d->unk_118[i] = r->unk_7ff0[i]; /* +0x7ff4 .. +0x8030 */
-        d->unk_118[17] = r->unk_804b;
-        memcpy(d->unk_160, r->unk_804f, sizeof d->unk_160);
-        memcpy(d->unk_174, r->unk_8063, sizeof d->unk_174);
-        memcpy(d->unk_188, r->unk_8077, sizeof d->unk_188);
-        d->unk_19c = r->unk_80f8;
-        d->unk_19d = (uint32_t)r->souls.hi;
-        d->unk_1a1 = r->souls.lo;
-        d->unk_1a5 = r->unk_810f;
-        d->unk_1a9 = r->unk_8117;
-        d->unk_1ad = r->unk_8127;
+        memcpy(d->residents_by_belief, r->residents_by_belief, sizeof d->residents_by_belief);
+        memcpy(d->banks, r->banks, sizeof d->banks);
+        d->zones = r->zones;
+        d->population = r->population;
+        d->labor = r->labor;
+        d->n_banks = r->n_banks;
+        d->facilities = r->facilities;
+        d->avg_quotient = r->avg_quotient;
+        d->souls = r->souls;
+        d->arrival_income = r->arrival_income;
+        d->lost_cost = r->lost_cost;
+        d->fate_lock_cost = r->fate_lock_cost;
     }
 }
 
@@ -377,12 +363,12 @@ void graph_history_update(void)
     /* Hell (record 3): population plus the realm's SOUL pool */
     {
         const GraphSummary *h = &g_state.summary[1];
-        Bignum b = {(int32_t)h->unk_19d, h->unk_1a1};
-        if (h->unk_118[0] < 0x80000000u)
-            bignum_add(&b, h->unk_118[0]);
+        Bignum b = h->souls;
+        if (h->population < 0x80000000u)
+            bignum_add(&b, h->population);
         else {
-            bignum_add(&b, h->unk_118[0] >> 1);
-            bignum_add(&b, h->unk_118[0] >> 1);
+            bignum_add(&b, h->population >> 1);
+            bignum_add(&b, h->population >> 1);
         }
         history_compress(b.hi, b.lo, 0x7fffffffu, hrec(3)->shift, &v, &s);
         graph_history_add(3, (int32_t)v, (int)s);
@@ -390,12 +376,12 @@ void graph_history_update(void)
     /* Heaven (record 0) */
     {
         const GraphSummary *h = &g_state.summary[0];
-        Bignum b = {(int32_t)h->unk_19d, h->unk_1a1};
-        if (h->unk_118[0] < 0x80000000u)
-            bignum_add(&b, h->unk_118[0]);
+        Bignum b = h->souls;
+        if (h->population < 0x80000000u)
+            bignum_add(&b, h->population);
         else {
-            bignum_add(&b, h->unk_118[0] >> 1);
-            bignum_add(&b, h->unk_118[0] >> 1);
+            bignum_add(&b, h->population >> 1);
+            bignum_add(&b, h->population >> 1);
         }
         history_compress(b.hi, b.lo, 0x3fffffffu, hrec(0)->shift, &v, &s);
         graph_history_add(0, (int32_t)v, (int)s);
@@ -516,28 +502,28 @@ static void graph_budget(void)
     /* Heaven's ledger */
     const GraphSummary *s = &g_state.summary[0];
     font_colors(0xe, BG);
-    int32_t income = i32(s->unk_1a5);
+    int32_t income = i32(s->arrival_income);
     text(0x25, 0x11, "Heaven's Ledger");
     text(0x11, 0x25, "Pennies In:");
     text(0x1d, 0x2f, "SOULs:");
     text(0x5e, 0x2f, fmt_amount(a, sizeof a, (uint32_t)income, 10000000, 1));
     text(0x11, 0x43, "Pennies Out:");
     text(0x1d, 0x4d, "Angels:");
-    text(0x5e, 0x4d, fmt_amount(a, sizeof a, s->unk_118[15], 10000000, 1));
-    int32_t out = i32(s->unk_118[15]);
+    text(0x5e, 0x4d, fmt_amount(a, sizeof a, s->labor.wages, 10000000, 1));
+    int32_t out = i32(s->labor.wages);
     text(0x1d, 0x57, "Roads:");
-    text(0x5e, 0x57, fmt_amount(a, sizeof a, s->unk_118[16], 10000000, 1));
-    out += i32(s->unk_118[16]);
+    text(0x5e, 0x57, fmt_amount(a, sizeof a, s->labor.road_upkeep, 10000000, 1));
+    out += i32(s->labor.road_upkeep);
     text(0x1d, 0x61, "Fate Locks:");
-    text(0x5e, 0x61, fmt_amount(a, sizeof a, s->unk_1ad, 10000000, 1));
-    out += i32(s->unk_1ad);
+    text(0x5e, 0x61, fmt_amount(a, sizeof a, s->fate_lock_cost, 10000000, 1));
+    out += i32(s->fate_lock_cost);
     text(0x1d, 0x6b, "Lost SOULs:");
-    text(0x5e, 0x6b, fmt_amount(a, sizeof a, s->unk_1a9, 10000000, 1));
-    out += i32(s->unk_1a9);
+    text(0x5e, 0x6b, fmt_amount(a, sizeof a, s->lost_cost, 10000000, 1));
+    out += i32(s->lost_cost);
     /* loan payments of the banks: sim cell +1 (loan) / +5 (years) */
     int32_t pay = 0;
-    for (uint16_t i = 0; i < s->unk_118[17] && i < 20; i++) {
-        int x = (int8_t)s->unk_040[i][0], y = (int8_t)s->unk_040[i][1];
+    for (uint16_t i = 0; i < s->n_banks && i < 20; i++) {
+        int x = (int8_t)s->banks[i].x, y = (int8_t)s->banks[i].y;
         if (x < 0 || x >= GS_MAP_W || y < 0 || y >= GS_MAP_H || !g_world.sim)
             continue;
         const SimCell *c = &g_world.sim[y * GS_MAP_W + x];
@@ -562,28 +548,28 @@ static void graph_budget(void)
     views_select_plane(GS_PLANE_HELL);
     s = &g_state.summary[1];
     font_colors(0xc, BG);
-    income = i32(s->unk_1a5);
+    income = i32(s->arrival_income);
     text(0xba, 0x11, "Hell's Ledger");
     text(0xa6, 0x25, "Pennies In:");
     text(0xb2, 0x2f, "SOULs:");
     text(0xf3, 0x2f, fmt_amount(a, sizeof a, (uint32_t)income, 10000000, 1));
     text(0xa6, 0x43, "Pennies Out:");
     text(0xb2, 0x4d, "Demons:");
-    text(0xf3, 0x4d, fmt_amount(a, sizeof a, s->unk_118[15], 10000000, 1));
-    out = i32(s->unk_118[15]);
+    text(0xf3, 0x4d, fmt_amount(a, sizeof a, s->labor.wages, 10000000, 1));
+    out = i32(s->labor.wages);
     text(0xb2, 0x57, "Roads:");
-    text(0xf3, 0x57, fmt_amount(a, sizeof a, s->unk_118[16], 10000000, 1));
-    out += i32(s->unk_118[16]);
+    text(0xf3, 0x57, fmt_amount(a, sizeof a, s->labor.road_upkeep, 10000000, 1));
+    out += i32(s->labor.road_upkeep);
     text(0xb2, 0x61, "Fate Locks:");
-    text(0xf3, 0x61, fmt_amount(a, sizeof a, s->unk_1ad, 10000000, 1));
-    out += i32(s->unk_1ad);
+    text(0xf3, 0x61, fmt_amount(a, sizeof a, s->fate_lock_cost, 10000000, 1));
+    out += i32(s->fate_lock_cost);
     text(0xb2, 0x6b, "Lost SOULs:");
-    text(0xf3, 0x6b, fmt_amount(a, sizeof a, s->unk_1a9, 10000000, 1));
-    out += i32(s->unk_1a9);
+    text(0xf3, 0x6b, fmt_amount(a, sizeof a, s->lost_cost, 10000000, 1));
+    out += i32(s->lost_cost);
     /* SOULs at risk in Hell's banks */
     uint32_t risk = 0;
-    for (uint16_t i = 0; i < s->unk_118[17] && i < 20; i++) {
-        int x = (int8_t)s->unk_040[i][0], y = (int8_t)s->unk_040[i][1];
+    for (uint16_t i = 0; i < s->n_banks && i < 20; i++) {
+        int x = (int8_t)s->banks[i].x, y = (int8_t)s->banks[i].y;
         if (x < 0 || x >= GS_MAP_W || y < 0 || y >= GS_MAP_H || !g_world.sim)
             continue;
         const SimCell *c = &g_world.sim[y * GS_MAP_W + x];
@@ -624,40 +610,41 @@ static void labor_column(const GraphSummary *s, int x0, int x1, int x2, const ch
     char buf[80], a[40];
     static const char *const places[8] = {"Ports", "KStations", "KTrack", "Siphons",
                                           "Banks", "TCenters",  "Gates",  "Limbos"};
-    int32_t total = i32(s->unk_118[4]) + i32(s->unk_118[2]) + i32(s->unk_118[3]);
+    int32_t total = i32(s->labor.surplus) + i32(s->labor.workforce) + i32(s->labor.shortfall);
     snprintf(buf, sizeof buf, "%s %s", fmt_thousands(a, (uint32_t)total), who);
     text(x0, 0x14, buf);
-    snprintf(buf, sizeof buf, "%s in %s", fmt_thousands(a, s->unk_118[6]), task);
+    snprintf(buf, sizeof buf, "%s in %s", fmt_thousands(a, s->labor.jobs[JOBS_ZONES]), task);
     text(x1, 0x1e, buf);
     for (int i = 0; i < 8; i++) {
-        snprintf(buf, sizeof buf, "%s in %s", fmt_thousands(a, s->unk_118[7 + i]), places[i]);
+        snprintf(buf, sizeof buf, "%s in %s", fmt_thousands(a, s->labor.jobs[JOBS_SET9 + i]), places[i]);
         text(x1, 0x28 + i * 10, buf);
     }
     text(x0, 0x78, "________________");
-    uint32_t employed = s->unk_118[2] + s->unk_118[3];
+    uint32_t employed = s->labor.workforce + s->labor.shortfall;
     snprintf(buf, sizeof buf, "%s Employed %s", fmt_amount(a, sizeof a, employed, 1000000, 0), Who);
     text(x2, 0x82, buf);
-    snprintf(buf, sizeof buf, "%s Idle %s", fmt_thousands(a, s->unk_118[4]), Who);
+    snprintf(buf, sizeof buf, "%s Idle %s", fmt_thousands(a, s->labor.surplus), Who);
     text(x2, 0x8c, buf);
-    if (s->unk_118[5] != 0) {
-        snprintf(buf, sizeof buf, "%s %s RUNNING AMOK!", fmt_thousands(a, s->unk_118[5]), who);
+    if (s->labor.lent != 0) {
+        snprintf(buf, sizeof buf, "%s %s RUNNING AMOK!", fmt_thousands(a, s->labor.lent), who);
         if (gfx_font_text_width(buf) > 0x8f)
-            snprintf(buf, sizeof buf, "%s %s AMOK!", fmt_thousands(a, s->unk_118[5]), who);
+            snprintf(buf, sizeof buf, "%s %s AMOK!", fmt_thousands(a, s->labor.lent), who);
         text(x2, 0x96, buf);
     }
-    uint32_t imported = mul_div_clamp(s->unk_118[3], employed, 100);
-    uint32_t housed = s->unk_160[2] <= s->unk_118[1] ? s->unk_160[2] : s->unk_118[1];
+    uint32_t imported = mul_div_clamp(s->labor.shortfall, employed, 100);
+    uint32_t housed =
+        s->facilities.capacity[FAC_SET7] <= s->labor.trained ? s->facilities.capacity[FAC_SET7] : s->labor.trained;
     uint32_t commuting = mul_div_clamp(employed - housed, employed, 100);
     snprintf(buf, sizeof buf, "%d%% Imported", (int)imported);
     text(x1, 0xaa, buf);
     snprintf(buf, sizeof buf, "%d%% Commuting", (int)commuting);
     text(x1, 0xb4, buf);
-    snprintf(buf, sizeof buf, "%s Pennies per Year", fmt_thousands(a, s->unk_118[15]));
+    snprintf(buf, sizeof buf, "%s Pennies per Year", fmt_thousands(a, s->labor.wages));
     text(x2, 0xbe, buf);
     if (total == 0)
         snprintf(buf, sizeof buf, "Average %s: n/a", quotient);
     else
-        snprintf(buf, sizeof buf, "Average %s: %d", quotient, s->unk_19c);
+        snprintf(buf, sizeof buf, "Average %s: %d", quotient, s->avg_quotient);
     text(x2, 200, buf);
 }
 
@@ -688,8 +675,8 @@ static void graph_belief(void)
     uint32_t sums[16] = {0}, total = 0;
     for (int r = 0; r < n; r++) {
         for (int t = 0; t < 16; t++) {
-            sums[t] += p->unk_000[t];
-            total += p->unk_000[t];
+            sums[t] += p->residents_by_belief[t];
+            total += p->residents_by_belief[t];
         }
         p = &g_state.summary[1];
     }
@@ -777,7 +764,7 @@ static int32_t graph_population(int32_t scale)
                 uint8_t z = g_state.unk_593240[k];
                 if (z > 6)
                     z = 6;
-                sum = i32(s->unk_084[z] + s->unk_068[z]);
+                sum = i32(s->zones.temp2[z] + s->zones.temp[z]);
                 if (sum != 0 && scale != 0) {
                     int w = sum / div;
                     if (w + 0x54 > 0x131)
@@ -787,7 +774,7 @@ static int32_t graph_population(int32_t scale)
                         x += w;
                     }
                 }
-                int32_t t = i32(s->unk_0bc[z] + s->unk_0a0[z]);
+                int32_t t = i32(s->zones.perm2[z] + s->zones.perm[z]);
                 sum += t;
                 if (t != 0 && scale != 0) {
                     int w = t / div;
@@ -801,7 +788,7 @@ static int32_t graph_population(int32_t scale)
                     font_colors(col_58[z], col_58[z]);
                     text(0x10, y + 1, buf);
                 }
-                int32_t cap = i32(s->unk_0d8[z]);
+                int32_t cap = i32(s->zones.capacity[z]);
                 if (largest < cap)
                     largest = cap;
                 x = 0x54;
@@ -815,8 +802,8 @@ static int32_t graph_population(int32_t scale)
                         fill(x, y, 1, row_h, c);
                         fill(w + x - 1, y, 1, row_h, c);
                         fill(x, y + row_h - 1, w, 1, c);
-                        if (s->unk_0f8[z] != 0) {
-                            int g = (int)(s->unk_0f8[z] / (uint32_t)div);
+                        if (s->zones.idle_capacity[z] != 0) {
+                            int g = (int)(s->zones.idle_capacity[z] / (uint32_t)div);
                             if (g > 1)
                                 fill(w + x - g, y + 1, g - 1, row_h - 2, 0x10);
                         }
@@ -877,24 +864,25 @@ static void graph_structures(void)
     int x = 0xe;
     for (int i = 0; i < 5; i++) {
         int lx = x, ly = 0x10;
-        uint32_t mx = hl->unk_160[i] <= hv->unk_160[i] ? hv->unk_160[i] : hl->unk_160[i];
+        uint32_t mx = hl->facilities.capacity[i] <= hv->facilities.capacity[i] ? hv->facilities.capacity[i]
+                                                                               : hl->facilities.capacity[i];
         if (mx != 0)
-            structure_bar(x, 0xd7, hl->unk_188[i], hl->unk_160[i], hl->unk_174[i],
-                          (int)mul_div_clamp(hl->unk_160[i], mx, 0xa9), 0x14, col_58[5], col_38[5]);
+            structure_bar(x, 0xd7, hl->facilities.used[i], hl->facilities.capacity[i], hl->facilities.idle_capacity[i],
+                          (int)mul_div_clamp(hl->facilities.capacity[i], mx, 0xa9), 0x14, col_58[5], col_38[5]);
         x += 0x14;
         if (mx != 0)
-            structure_bar(x, 0xd7, hv->unk_188[i], hv->unk_160[i], hv->unk_174[i],
-                          (int)mul_div_clamp(hv->unk_160[i], mx, 0xa9), 0x14, col_58[6], col_38[6]);
+            structure_bar(x, 0xd7, hv->facilities.used[i], hv->facilities.capacity[i], hv->facilities.idle_capacity[i],
+                          (int)mul_div_clamp(hv->facilities.capacity[i], mx, 0xa9), 0x14, col_58[6], col_38[6]);
         x += 0x28;
         font_colors(0xb, BG);
         text(lx, ly, names[i]);
         ly += 10;
         font_colors(0xc, BG);
-        structure_count(buf, sizeof buf, "Hell", hl->unk_160[i]);
+        structure_count(buf, sizeof buf, "Hell", hl->facilities.capacity[i]);
         text(lx, ly, buf);
         ly += 10;
         font_colors(0xe, BG);
-        structure_count(buf, sizeof buf, "Hvn", hv->unk_160[i]);
+        structure_count(buf, sizeof buf, "Hvn", hv->facilities.capacity[i]);
         text(lx, ly, buf);
     }
     g_drawn = 1;
@@ -1285,7 +1273,7 @@ static void graph_tenet(void)
     }
     uint32_t suma = 0, alf = 0, haha = 0, hoho = 0, opra = 0, ocra = 0, total = 0;
     for (int r = 0; r < n; r++) {
-        const uint32_t *t = p->unk_000;
+        const uint32_t *t = p->residents_by_belief;
         suma += t[0] + t[1] + t[2] + t[3] + t[4] + t[5] + t[6] + t[7];
         alf += t[0] + t[1] + t[2] + t[3] + t[8] + t[9] + t[10] + t[11];
         haha += t[0] + t[4] + t[8] + t[12];
@@ -1609,9 +1597,9 @@ static void graph_hover_help(unsigned x, unsigned y)
         }
         int heaven = two ? (row & 1) == 0 : g_realm_on[g_mode][0] != 0;
         const GraphSummary *S = &g_state.summary[heaven ? 0 : 1];
-        uint32_t perm = S->unk_068[s] + S->unk_084[s];
-        uint32_t temp = S->unk_0a0[s] + S->unk_0bc[s];
-        uint32_t cap = S->unk_0d8[s], tot = temp + perm, pct;
+        uint32_t perm = S->zones.temp[s] + S->zones.temp2[s];
+        uint32_t temp = S->zones.perm[s] + S->zones.perm2[s];
+        uint32_t cap = S->zones.capacity[s], tot = temp + perm, pct;
         if (cap == 0)
             break;
         if (tot < 10000001)
@@ -1664,7 +1652,7 @@ static void graph_hover_help(unsigned x, unsigned y)
             break;
         const GraphSummary *hv = &g_state.summary[0], *hl = &g_state.summary[1];
         char extra[200] = "";
-        uint32_t chv = hv->unk_160[i], chl = hl->unk_160[i];
+        uint32_t chv = hv->facilities.capacity[i], chl = hl->facilities.capacity[i];
         if (chv == 0 && chl == 0)
             snprintf(extra, sizeof extra, "  You have NO %s!", names[i]);
         else if (chl == 0)
@@ -1673,7 +1661,7 @@ static void graph_hover_help(unsigned x, unsigned y)
             snprintf(extra, sizeof extra, "  You have NO %s in Heaven.", names[i]);
         snprintf(buf, sizeof buf, "This graph shows the population levels of all %s.", names[i]);
         strncat(buf, extra, sizeof buf - strlen(buf) - 1);
-        uint32_t phv = hv->unk_188[i], phl = hl->unk_188[i];
+        uint32_t phv = hv->facilities.used[i], phl = hl->facilities.used[i];
         uint8_t fhv, fhl;
         if (phv < 10000001)
             fhv = (uint8_t)(phv * 100 / (chv < 2 ? 1 : chv));
@@ -1707,9 +1695,9 @@ static void graph_hover_help(unsigned x, unsigned y)
             uint32_t n = 0;
             bool hv = false, hl = false;
             if (button_pressed(GV_ID_HEAVEN))
-                n = g_state.summary[0].unk_000[t], hv = true;
+                n = g_state.summary[0].residents_by_belief[t], hv = true;
             if (button_pressed(GV_ID_HELL))
-                n += g_state.summary[1].unk_000[t], hl = true;
+                n += g_state.summary[1].residents_by_belief[t], hl = true;
             const char *where = hv && hl ? "Heaven and Hell." : hv ? "Heaven." : "Hell.";
             if (n == 0)
                 snprintf(buf, sizeof buf, "There are NO %sists in%s", views_belief_names[t], where);

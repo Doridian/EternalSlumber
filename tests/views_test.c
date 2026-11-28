@@ -402,9 +402,10 @@ static void test_graphs(const char *stem)
                 for (int r = 0; r < 2; r++) {
                     const GraphSummary *s = &g_state.summary[r];
                     uint8_t z = g_state.unk_593240[k];
-                    int32_t sum = (int32_t)(s->unk_084[z] + s->unk_068[z] + s->unk_0bc[z] + s->unk_0a0[z]);
-                    if (mx < (int32_t)s->unk_0d8[z])
-                        mx = (int32_t)s->unk_0d8[z];
+                    int32_t sum =
+                        (int32_t)(s->zones.temp2[z] + s->zones.temp[z] + s->zones.perm2[z] + s->zones.perm[z]);
+                    if (mx < (int32_t)s->zones.capacity[z])
+                        mx = (int32_t)s->zones.capacity[z];
                     if (mx < sum)
                         mx = sum;
                 }
@@ -421,7 +422,7 @@ static void test_graphs(const char *stem)
                 for (int r = 0; r < 2; r++) {
                     const GraphSummary *s = &g_state.summary[r];
                     uint8_t z = g_state.unk_593240[k];
-                    int px = (int32_t)(s->unk_084[z] + s->unk_068[z]) / div;
+                    int px = (int32_t)(s->zones.temp2[z] + s->zones.temp[z]) / div;
                     if (px + 0x54 > 0x131)
                         px = 0xdd;
                     if (px < 3)
@@ -548,10 +549,11 @@ static void test_history_logic(void)
 {
     graph_history_record();
     const PlaneStats *hv = &g_state.plane[3].stats, *hl = &g_state.plane[1].stats;
-    CHECK(g_state.summary[0].unk_118[0] == hv->population && g_state.summary[1].unk_118[0] == hl->population);
-    CHECK(memcmp(g_state.summary[0].unk_000, hv->unk_77e0, sizeof hv->unk_77e0) == 0);
-    CHECK(g_state.summary[1].unk_1a5 == hl->unk_810f && g_state.summary[0].unk_1ad == hv->unk_8127);
-    CHECK(g_state.summary[0].unk_19d == (uint32_t)hv->souls.hi && g_state.summary[0].unk_1a1 == hv->souls.lo);
+    CHECK(g_state.summary[0].population == hv->population && g_state.summary[1].population == hl->population);
+    CHECK(memcmp(g_state.summary[0].residents_by_belief, hv->residents_by_belief, sizeof hv->residents_by_belief) == 0);
+    CHECK(g_state.summary[1].arrival_income == hl->arrival_income &&
+          g_state.summary[0].fate_lock_cost == hv->fate_lock_cost);
+    CHECK(g_state.summary[0].souls.hi == hv->souls.hi && g_state.summary[0].souls.lo == hv->souls.lo);
 
     /* synthetic series: soul rate 100 + year, years 1..60 */
     memset(g_state.rec_5c4eb0, 0, sizeof g_state.rec_5c4eb0);

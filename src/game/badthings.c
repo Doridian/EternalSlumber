@@ -173,7 +173,7 @@ bool badthings_spread(void)
     }
     if (total != 0) {
         bt_sound((uint32_t)rand_range((int)snd, (int)snd + 1), 2);
-        realm_cur()->unk_80f9++;
+        realm_cur()->freeze_spread++;
     }
     return total != 0;
 }
@@ -240,7 +240,7 @@ static void freeze_start(int plane)
     uint8_t bit = plane == GS_PLANE_HEAVEN ? 4 : 8;
     bt_select_plane(plane);
     PlaneStats *r = realm_cur();
-    if (r->unk_80fa != 0 || r->unk_80f9 != 0) {
+    if (r->freeze_target != 0 || r->freeze_spread != 0) {
         g_state.unk_5b2f61 &= (uint8_t)~bit;
         return;
     }
@@ -264,9 +264,9 @@ static void freeze_start(int plane)
     uint32_t c = cell_get(fx, fy);
     int size = structure_size(fx, fy) & 0xff;
     bt_music_play(plane == GS_PLANE_HEAVEN ? 0x10054 : 0x1006e);
-    r->unk_80fb = (uint8_t)rand_range(0x19, 0x4b);
-    r->unk_80fa = (uint8_t)rand_range(0x14, 0x3c);
-    r->unk_80f9 = 1;
+    r->freeze_years = (uint8_t)rand_range(0x19, 0x4b);
+    r->freeze_target = (uint8_t)rand_range(0x14, 0x3c);
+    r->freeze_spread = 1;
     shade_area(fx, fy, size, true);
     mapobj_redraw(fx, fy, size, 0, (int)(c >> 27), (int)((c >> 16) & 0x7f) + 1, 1);
 }
@@ -392,10 +392,10 @@ static void flock_start(int plane)
         }
         int f = (int)(bt_dir_frame((unsigned)dir) & 0xff);
         if (plane == GS_PLANE_HEAVEN) {
-            world_realm(GS_PLANE_HEAVEN)->unk_80fc++;
+            world_realm(GS_PLANE_HEAVEN)->flock_activity++;
             bt_sound(0x1000e, 2);
         } else {
-            world_realm(GS_PLANE_HELL)->unk_80fc++;
+            world_realm(GS_PLANE_HELL)->flock_activity++;
             bt_sound(0x10012, 2);
         }
         bt_music_play(music);

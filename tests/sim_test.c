@@ -118,24 +118,24 @@ static void check_realm_cells(const char *when)
 /* the wages of economy.h, from the finished year's figures */
 static uint32_t expected_wages(const PlaneStats *r)
 {
-    const uint32_t *w = r->unk_7ff0;
-    uint32_t training = r->unk_804f[2] - r->unk_8063[2];
+    const RealmLabor *w = &r->labor;
+    uint32_t training = r->facilities.capacity[FAC_SET7] - r->facilities.idle_capacity[FAC_SET7];
     uint32_t wages = 0, trainees = training;
-    uint32_t all = w[RW_WORKFORCE] + w[RW_SURPLUS];
+    uint32_t all = w->workforce + w->surplus;
     if (all != 0) {
         uint32_t tr = training < all ? training : all;
         trainees = training - tr;
         if (tr)
-            wages += mul_div_clamp(w[RW_RATE_D] + w[RW_RATE_A], 255, tr);
+            wages += mul_div_clamp(r->rate_d + r->rate_a, 255, tr);
         if (all - tr)
-            wages += mul_div_clamp(w[RW_RATE_A] + w[RW_RATE_C], 255, all - tr);
+            wages += mul_div_clamp(r->rate_a + r->rate_c, 255, all - tr);
     }
-    if (w[RW_SHORTFALL] != 0) {
-        uint32_t tr = trainees < w[RW_SHORTFALL] ? trainees : w[RW_SHORTFALL];
+    if (w->shortfall != 0) {
+        uint32_t tr = trainees < w->shortfall ? trainees : w->shortfall;
         if (tr)
-            wages += mul_div_clamp(w[RW_RATE_D] + w[RW_RATE_B], 255, tr);
-        if (w[RW_SHORTFALL] - tr)
-            wages += mul_div_clamp(w[RW_RATE_B] + w[RW_RATE_C], 255, w[RW_SHORTFALL] - tr);
+            wages += mul_div_clamp(r->rate_d + r->rate_b, 255, tr);
+        if (w->shortfall - tr)
+            wages += mul_div_clamp(r->rate_b + r->rate_c, 255, w->shortfall - tr);
     }
     return wages;
 }
@@ -166,34 +166,32 @@ static void test_realm_year(int plane)
     while (!economy_realm_year() && ++calls < 1000) {
     }
     CHECK(calls == 0, "plane %d: realm year took %d extra calls with a stopped clock", plane, calls);
-    const uint32_t *w = r->unk_7ff0;
+    const RealmLabor *w = &r->labor;
     uint32_t spent = g_state.unk_5f7ed4 - spent0;
     CHECK(bignum_value(g_state.pennies) == p0 - (int64_t)spent,
           "plane %d: pennies %" PRId64 " -> %" PRId64 ", spending booked %" PRIu32, plane, p0,
           bignum_value(g_state.pennies), spent);
-    uint32_t jobs = w[RW_TRAINED] + w[RW_IMPORTED], per_set = 0;
-    for (int i = RW_JOBS_ZONES; i <= RW_JOBS_SET30; i++)
-        per_set += w[i];
+    uint32_t jobs = w->trained + r->imported, per_set = 0;
+    for (int i = 0; i < JOBS_KINDS; i++)
+        per_set += w->jobs[i];
     CHECK(jobs >= per_set, "plane %d: jobs %" PRIu32 " < per-set jobs %" PRIu32, plane, jobs, per_set);
-    if (w[RW_SHORTFALL] != 0)
-        CHECK(w[RW_SURPLUS] == 0 && w[RW_WORKFORCE] + w[RW_SHORTFALL] == jobs,
+    if (w->shortfall != 0)
+        CHECK(w->surplus == 0 && w->workforce + w->shortfall == jobs,
               "plane %d: shortfall %" PRIu32 " with surplus %" PRIu32 ", workforce %" PRIu32 ", jobs %" PRIu32, plane,
-              w[RW_SHORTFALL], w[RW_SURPLUS], w[RW_WORKFORCE], jobs);
+              w->shortfall, w->surplus, w->workforce, jobs);
     else
-        CHECK(w[RW_WORKFORCE] == jobs, "plane %d: workforce %" PRIu32 " != jobs %" PRIu32, plane, w[RW_WORKFORCE],
-              jobs);
-    CHECK(w[RW_WAGES] == expected_wages(r), "plane %d: wages %" PRIu32 ", formula %" PRIu32, plane, w[RW_WAGES],
+        CHECK(w->workforce == jobs, "plane %d: workforce %" PRIu32 " != jobs %" PRIu32, plane, w->workforce, jobs);
+    CHECK(w->wages == expected_wages(r), "plane %d: wages %" PRIu32 ", formula %" PRIu32, plane, w->wages,
           expected_wages(r));
-    CHECK(w[RW_ROAD_UPKEEP] == roads, "plane %d: road upkeep %" PRIu32 ", formula %" PRIu32, plane,
-          w[RW_ROAD_UPKEEP], roads);
+    CHECK(w->road_upkeep == roads, "plane %d: road upkeep %" PRIu32 ", formula %" PRIu32, plane, w->road_upkeep, roads);
     /* the rest of the spending is bank instalments */
-    CHECK(spent >= r->unk_8127 + w[RW_WAGES] + w[RW_ROAD_UPKEEP], "plane %d: spending %" PRIu32 " too small", plane,
+    CHECK(spent >= r->fate_lock_cost + w->wages + w->road_upkeep, "plane %d: spending %" PRIu32 " too small", plane,
           spent);
     check_realm_cells("after the realm year");
     printf("  plane %d: jobs %" PRIu32 " (trained %" PRIu32 "), workforce %" PRIu32 ", short %" PRIu32
            ", surplus %" PRIu32 ", wages %" PRIu32 ", roads %" PRIu32 ", penalty %" PRIu32 ", spent %" PRIu32 "\n",
-           plane, jobs, w[RW_TRAINED], w[RW_WORKFORCE], w[RW_SHORTFALL], w[RW_SURPLUS], w[RW_WAGES],
-           w[RW_ROAD_UPKEEP], r->unk_8127, spent);
+           plane, jobs, w->trained, w->workforce, w->shortfall, w->surplus, w->wages, w->road_upkeep, r->fate_lock_cost,
+           spent);
 }
 
 /* runs whole years through sim_update; returns false if stuck */

@@ -141,18 +141,18 @@ static void phase_arrivals(int pl)
           souls_gate_arrived - in0);
     printf("    %-6s gates: %" PRIu32 " SOULs onto the roads\n", realm_name(pl), souls_gate_arrived - in0);
 
-    uint32_t pool0 = r->unk_7f38;
-    uint32_t left0 = r->unk_7f30;
+    uint32_t pool0 = r->siphoned;
+    uint32_t left0 = r->n_siphons;
     a = b;
     souls_siphon_release();
     snap(&b);
     check_population("siphon release", &a, &b);
     /* The pool is cleared when the last siphon is done; otherwise what the
      * siphons let go is exactly what reached the roads. */
-    if (r->unk_7f38 != 0 || left0 == 0 || pool0 == 0)
-        CHECK(d64(b.groups, a.groups) == (int64_t)(pool0 - r->unk_7f38),
+    if (r->siphoned != 0 || left0 == 0 || pool0 == 0)
+        CHECK(d64(b.groups, a.groups) == (int64_t)(pool0 - r->siphoned),
               "%s siphons: groups +%" PRId64 ", pool -%" PRIu32, realm_name(pl), d64(b.groups, a.groups),
-              pool0 - r->unk_7f38);
+              pool0 - r->siphoned);
     if (b.groups != a.groups)
         printf("    %-6s siphons: %" PRId64 " SOULs onto the roads\n", realm_name(pl), d64(b.groups, a.groups));
 }
