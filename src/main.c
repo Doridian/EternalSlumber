@@ -70,10 +70,10 @@ static void print_config(void)
     printf("Color depth:     %s%d\n", c->has_color_depth ? "" : "don't care / ", c->color_depth);
     printf("Window name:     \"%s\"\n", c->window_name);
     printf("Sound:           %s\n", c->sound_enabled ? "on" : "NONE");
-    printf("Music stream:    %d, %d, %d\n", c->music_stream[0], c->music_stream[1],
-           c->music_stream[2]);
-    printf("Voice stream:    %d, %d, %d\n", c->voice_stream[0], c->voice_stream[1],
-           c->voice_stream[2]);
+    printf("Music stream:    %d, %d, %d\n", c->music_stream.size, c->music_stream.critical,
+           c->music_stream.load);
+    printf("Voice stream:    %d, %d, %d\n", c->voice_stream.size, c->voice_stream.critical,
+           c->voice_stream.load);
     printf("Mixer channels:  %d\n", c->mixer_channels);
     printf("Port settings:   %s\n", port_settings_path());
     printf("Enhancements:    %s, UI scale %d\n", g_enhancements ? "on" : "off", plat_ui_scale());

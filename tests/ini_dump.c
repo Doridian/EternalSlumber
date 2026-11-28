@@ -32,9 +32,9 @@ int main(int argc, char **argv)
     printf("color_depth=%d has=%d mismatch(8bpp)=%d force=%d\n", c.color_depth, c.has_color_depth,
            mismatch, c.force_display);
     printf("window_name=\"%s\"\n", c.window_name);
-    printf("sound=%d music=%d,%d,%d voice=%d,%d,%d mixer=%d\n", c.sound_enabled, c.music_stream[0],
-           c.music_stream[1], c.music_stream[2], c.voice_stream[0], c.voice_stream[1],
-           c.voice_stream[2], c.mixer_channels);
+    printf("sound=%d music=%d,%d,%d voice=%d,%d,%d mixer=%d\n", c.sound_enabled, c.music_stream.size,
+           c.music_stream.critical, c.music_stream.load, c.voice_stream.size, c.voice_stream.critical,
+           c.voice_stream.load, c.mixer_channels);
 
     char buf[0x800];
     if (cfg_save_games_dir(buf))
