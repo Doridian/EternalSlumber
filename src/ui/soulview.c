@@ -305,7 +305,7 @@ bool soulview_track_cell(int x, int y)
 static void soulview_help(WmWindow *c)
 {
     const char *text = "I have no idea what this button does." /* 0x66ae1c */;
-    switch ((int)wm_get_data(c, 0)) {
+    switch ((int)ctl_get_id(c)) {
     case SOULVIEW_CLOSE:
         text = "This button CLOSES the Soulview." /* 0x66ac48 */;
         break;

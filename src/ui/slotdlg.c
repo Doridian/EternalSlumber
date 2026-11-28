@@ -353,7 +353,7 @@ static void help(WmWindow *c)
 {
     if (sd.no_help || !c || !sd.win)
         return;
-    int id = (int)wm_get_data(c, 0);
+    int id = (int)ctl_get_id(c);
     int x = ((c->rect.right - c->rect.left) >> 1) + sd.win->rect.left + c->rect.left;
     int y = ((c->rect.bottom - c->rect.top) >> 1) + sd.win->rect.top + c->rect.top;
     const char *t = TEXT_HELP_UNKNOWN;

@@ -442,7 +442,7 @@ static void about_help(WmWindow *c)
 {
     if (!c || !g_win)
         return;
-    intptr_t id = wm_get_data(c, 0);
+    intptr_t id = wm_get_key(c);
     int x = ((c->rect.right - c->rect.left) >> 1) + c->rect.left + g_win->rect.left;
     int y = ((c->rect.bottom - c->rect.top) >> 1) + c->rect.top + g_win->rect.top;
     if (id == 1)

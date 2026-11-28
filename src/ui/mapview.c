@@ -582,7 +582,7 @@ void mapview_draw(void)
             gfx_fill_rect(g_win->surface, b->rect.left, b->rect.top, b->rect.right - b->rect.left + 1,
                           b->rect.bottom - b->rect.top + 1, 100);
         else
-            ctl_button_draw(b, (unsigned)wm_get_data(b, CTL_BUTTON_STATE) | CTL_DRAW_BITMAP);
+            ctl_button_draw(b, ctl_button_state(b) | CTL_DRAW_BITMAP);
     }
     mapview_outline(g_win->surface, g_zoom, g_x0, g_y0);
     views_select_plane(prev);
@@ -641,7 +641,7 @@ static void mapview_help(WmWindow *c)
         "This button sets the Mapview to display the TRAFFIC LEVELS of the currently selected realm.",
         "This button sets the Mapview to display KARMA TRACK AND STATION INFORMATION.",
         "This button sets the Mapview to display the AD INFINITUM LEVELS in the currently selected realm."};
-    int id = (int)wm_get_data(c, 0);
+    int id = (int)ctl_get_id(c);
     const char *t = "I have no idea what this button does.";
     if (id == MAPVIEW_CLOSE)
         t = "This button CLOSES the Mapview.";

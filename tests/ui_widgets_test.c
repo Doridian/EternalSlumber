@@ -357,7 +357,7 @@ int main(int argc, char **argv)
     mouse_move(lx, ly);
     pump(2);
     CHECK(menu_hot_item() == it_load);
-    CHECK(wm_get_data(it_load, MENU_DATA_STYLE) & MENU_HILITE);
+    CHECK(menu_data(it_load)->style & MENU_HILITE);
     /* highlighted: brightened through the highlight remap */
     CHECK(shows(fm, lx, ly));
     CHECK(spx(lx, ly) == gfx_palette_highlight()[before] || spx(lx, ly) != before);
@@ -558,7 +558,7 @@ int main(int argc, char **argv)
         CHECK(whites > 40);
     }
     wm_send(field, field, CTL_TEXT_MSG_SET, (intptr_t)"Replaced", 0);
-    CHECK(strcmp(ctl_text_get(field), "Replaced") == 0 && wm_get_data(field, CTL_TEXT_LEN) == 8);
+    CHECK(strcmp(ctl_text_get(field), "Replaced") == 0 && ctl_text(field)->len == 8);
 
     /* the text viewer */
     GfxRect vr = {200, 349, 10, 150};
@@ -574,7 +574,7 @@ int main(int argc, char **argv)
                           "is possible at all.",
                 0);
         wm_send(view, view, CTL_VIEW_REDRAW, 0, 0);
-        CHECK(wm_get_data(view, 0x24) > 8);
+        CHECK(ctl_view(view)->count > 8);
         WmWindow *vfwd = NULL;
         ctl_scroll_parts(view->vscroll, NULL, &vfwd, NULL);
         if (vfwd) {
@@ -585,7 +585,7 @@ int main(int argc, char **argv)
             click(x, y);
             pump(4);
         }
-        CHECK(wm_get_data(view, 0x20) == 2);
+        CHECK(ctl_view(view)->top == 2);
     }
     gfx_present();
     if (!write_ppm(argv[3], "widgets"))

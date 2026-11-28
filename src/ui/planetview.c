@@ -59,15 +59,18 @@ static const GfxRect k_sci = {0x74, 0x130, 0xed, 0xf7};  /* 0x66c8f0: scientist 
 #define SL_ID 0x83ed
 #define SL_MOVE 0x83ef /* a = thumb top */
 /* Slider extra data (byte offsets). */
-#define SL_D_ID 0x00
-#define SL_D_BITMAP 0x04 /* normal thumb */
-#define SL_D_THUMB 0x08  /* GfxRect *, local */
-#define SL_D_DRAG 0x0c
-#define SL_D_STEPS 0x10
-#define SL_D_GRAB 0x14
-#define SL_D_UNDER 0x18 /* the parent's pixels under the slider */
-#define SL_D_PRESSED 0x1c
-#define SL_D_CURRENT 0x20
+/* A slider's extra data (0x24 bytes in the original). */
+typedef struct Slider {
+    intptr_t id;          /* +0x00 */
+    GfxSurface *bitmap;   /* +0x04 normal thumb */
+    GfxRect *thumb;       /* +0x08 local */
+    bool drag;            /* +0x0c */
+    intptr_t steps;       /* +0x10 */
+    intptr_t grab;        /* +0x14 */
+    GfxSurface *under;    /* +0x18 the parent's pixels under the slider */
+    GfxSurface *pressed;  /* +0x1c pressed thumb */
+    GfxSurface *current;  /* +0x20 the thumb drawn */
+} Slider;
 
 /* ---- State ----------------------------------------------------------------- */
 
@@ -738,16 +741,18 @@ static void draw_legend(WmWindow *w, unsigned layer)
 
 /* ---- The influence slider (0x49ed19 / 0x49eea4) -------------------------------------------- */
 
-static GfxRect *slider_thumb(WmWindow *w) { return (GfxRect *)wm_get_data(w, SL_D_THUMB); }
-static GfxSurface *slider_bmp(WmWindow *w, uint32_t off) { return (GfxSurface *)wm_get_data(w, off); }
+static Slider *slider_of(const WmWindow *w) { return (Slider *)wm_extra(w, sizeof(Slider)); }
 
 static void help_for(WmWindow *control);
 
 /* 0x49eea4 */
 static intptr_t slider_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
 {
-    GfxRect *thumb = slider_thumb(w);
-    GfxSurface *bmp = slider_bmp(w, SL_D_BITMAP);
+    Slider *sl = slider_of(w);
+    if (!sl)
+        return wm_default_proc(w, msg, a, b);
+    GfxRect *thumb = sl->thumb;
+    GfxSurface *bmp = sl->bitmap;
     int h = w->rect.bottom - w->rect.top + 1;
     int th = bmp ? bmp->height : 0;
     WmWindow *parent = w->parent;
@@ -759,17 +764,17 @@ static intptr_t slider_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
             return 0;
         if (parent)
             gfx_blit(under, 0, 0, ww, h, parent->surface, w->rect.left, w->rect.top);
-        wm_set_data(w, SL_D_UNDER, (intptr_t)under);
+        sl->under = under;
         break;
     }
     case WM_MSG_DESTROY: {
-        GfxSurface *under = slider_bmp(w, SL_D_UNDER);
-        gfx_surface_destroy(slider_bmp(w, SL_D_PRESSED));
-        wm_set_data(w, SL_D_PRESSED, 0);
+        GfxSurface *under = sl->under;
+        gfx_surface_destroy(sl->pressed);
+        sl->pressed = NULL;
         gfx_surface_destroy(bmp);
-        wm_set_data(w, SL_D_BITMAP, 0);
+        sl->bitmap = NULL;
         free(thumb);
-        wm_set_data(w, SL_D_THUMB, 0);
+        sl->thumb = NULL;
         if (under) {
             if (parent) {
                 gfx_blit(parent->surface, w->rect.left, w->rect.top, under->width, under->height, under, 0, 0);
@@ -777,13 +782,13 @@ static intptr_t slider_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
                        w->rect.top + under->height - 1);
             }
             gfx_surface_destroy(under);
-            wm_set_data(w, SL_D_UNDER, 0);
+            sl->under = NULL;
         }
         break;
     }
     case WM_MSG_MOUSEMOVE:
-        if (wm_get_data(w, SL_D_DRAG) && thumb) {
-            intptr_t grab = wm_get_data(w, SL_D_GRAB);
+        if (sl->drag && thumb) {
+            intptr_t grab = sl->grab;
             intptr_t old = wm_send(w, w, SL_GET, 0, 0);
             wm_send(w, w, SL_MOVE, b - grab, 0);
             intptr_t now = wm_send(w, w, SL_GET, 0, 0);
@@ -795,23 +800,23 @@ static intptr_t slider_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         if (!thumb)
             break;
         wm_set_capture(w);
-        wm_set_data(w, SL_D_DRAG, 1);
-        wm_set_data(w, SL_D_CURRENT, wm_get_data(w, SL_D_PRESSED));
+        sl->drag = true;
+        sl->current = sl->pressed;
         if (!gfx_rect_contains(thumb, (int)a, (int)b)) {
             intptr_t old = wm_send(w, w, SL_GET, 0, 0);
             wm_send(w, w, SL_MOVE, b - (th >> 1), 0);
             intptr_t now = wm_send(w, w, SL_GET, 0, 0);
-            wm_set_data(w, SL_D_GRAB, b - thumb->top);
+            sl->grab = b - thumb->top;
             wm_send(parent, parent, PV_MSG_SLIDER, (intptr_t)w, now - old);
         } else {
-            wm_set_data(w, SL_D_GRAB, b - thumb->top);
+            sl->grab = b - thumb->top;
             wm_send(parent, parent, PV_MSG_SLIDER, (intptr_t)w, 0);
         }
         wm_send(w, w, SL_DRAW, 0, 0);
         break;
     case WM_MSG_LBUTTONUP:
         wm_release_capture();
-        wm_set_data(w, SL_D_DRAG, 0);
+        sl->drag = false;
         break;
     case WM_MSG_RBUTTONDOWN:
         help_for(w);
@@ -825,8 +830,8 @@ static intptr_t slider_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
             wm_send(w, w, SL_DRAW, 0, 0);
         break;
     case SL_DRAW: {
-        GfxSurface *under = slider_bmp(w, SL_D_UNDER);
-        GfxSurface *cur = slider_bmp(w, SL_D_CURRENT);
+        GfxSurface *under = sl->under;
+        GfxSurface *cur = sl->current;
         if (cur && under && thumb && parent) {
             GfxRect r = {w->rect.left, w->rect.left + under->width - 1, w->rect.top, w->rect.top + under->height - 1};
             gfx_blit(parent->surface, r.left, r.top, under->width, under->height, under, 0, 0);
@@ -848,10 +853,10 @@ static intptr_t slider_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
     case SL_GET:
         return thumb ? (h - th) - thumb->top : 0;
     case SL_STEPS:
-        wm_set_data(w, SL_D_STEPS, a);
+        sl->steps = a;
         break;
     case SL_LEVEL: {
-        intptr_t steps = wm_get_data(w, SL_D_STEPS);
+        intptr_t steps = sl->steps;
         if (steps < 2)
             steps = 1;
         intptr_t q = h / steps;
@@ -860,7 +865,7 @@ static intptr_t slider_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         return thumb ? thumb->top / q : 0;
     }
     case SL_ID:
-        return wm_get_data(w, SL_D_ID);
+        return sl->id;
     case SL_MOVE: {
         intptr_t range = h - th;
         if (a < 1)
@@ -882,7 +887,8 @@ static WmWindow *slider_create(WmWindow *parent, GfxRect *r, uint32_t id, uint32
     if (!parent)
         return NULL;
     WmWindow *w = wm_create_window(parent, r, slider_proc,
-                                   WM_F_NOSURFACE | WM_F_NOFOCUS | WM_F_NOCLIP | WM_F_NOTITLE | WM_F_CONTROL, 0x24);
+                                   WM_F_NOSURFACE | WM_F_NOFOCUS | WM_F_NOCLIP | WM_F_NOTITLE | WM_F_CONTROL,
+                                   sizeof(Slider));
     if (!w)
         return NULL;
     GfxRect *thumb = malloc(sizeof *thumb);
@@ -898,14 +904,15 @@ static WmWindow *slider_create(WmWindow *parent, GfxRect *r, uint32_t id, uint32
     thumb->bottom = w->rect.bottom - w->rect.top;
     thumb->top = thumb->bottom - bmp->height + 1;
     GfxSurface *down = gfx_load_bmp_resource(pressed, NULL);
-    wm_set_data(w, SL_D_BITMAP, (intptr_t)bmp);
-    wm_set_data(w, SL_D_DRAG, 0);
-    wm_set_data(w, SL_D_ID, (intptr_t)id);
-    wm_set_data(w, SL_D_STEPS, steps);
-    wm_set_data(w, SL_D_GRAB, 0);
-    wm_set_data(w, SL_D_THUMB, (intptr_t)thumb);
-    wm_set_data(w, SL_D_PRESSED, (intptr_t)down);
-    wm_set_data(w, SL_D_CURRENT, (intptr_t)bmp);
+    Slider *sl = slider_of(w);
+    sl->bitmap = bmp;
+    sl->drag = false;
+    sl->id = (intptr_t)id;
+    sl->steps = steps;
+    sl->grab = 0;
+    sl->thumb = thumb;
+    sl->pressed = down;
+    sl->current = bmp;
     return w;
 }
 
@@ -1251,7 +1258,7 @@ static void slider_moved(WmWindow *w, WmWindow *slider, int delta)
         draw_cost(w);
         return;
     }
-    GfxSurface *bmp = slider_bmp(slider, SL_D_BITMAP);
+    GfxSurface *bmp = slider_of(slider) ? slider_of(slider)->bitmap : NULL;
     int th = bmp ? bmp->height : 0, h = slider->rect.bottom - slider->rect.top + 1;
     uint16_t pos = (uint16_t)wm_send(slider, slider, SL_GET, 0, 0);
     uint16_t range = (uint16_t)(h - th);
@@ -1266,7 +1273,9 @@ static void slider_moved(WmWindow *w, WmWindow *slider, int delta)
     if (old != pv.sin) {
         WmWindow *prev = old < 8 ? pv.sliders[old] : NULL;
         if (prev) {
-            wm_set_data(prev, SL_D_CURRENT, wm_get_data(prev, SL_D_BITMAP));
+            Slider *ps = slider_of(prev);
+            if (ps)
+                ps->current = ps->bitmap;
             wm_send(prev, prev, SL_DRAW, 0, 0);
         }
         draw_legend(w, pv.layer);
@@ -1585,7 +1594,7 @@ static void help_for(WmWindow *c)
         {0x425, "This button increases the belief in NAAAism.  NAAAists believe in NO AFTERLIFE." /* 0x66f5bc */}, {0x426, "This button increases the belief in OCRAism.  OCRAists believe all souls go ONLY TO HEAVEN" /* 0x66f60c */}, {0x427, "This button increases the belief in HAHAism.  HAHAists believe all souls go to both HEAVEN AND HELL ." /* 0x66f668 */}, {0x428, "This button increases the belief in OPRAism.  OPRAists believe all souls go ONLY TO HELL." /* 0x66f6d0 */}, {0x429, "This button increases the belief in HOHOism.  HOHOists believe all souls go to HEAVEN OR HELL." /* 0x66f72c */},
         {0x42a, "This button increases the belief in SUSAism.  SUSAists believe in a SINGLE afterlife experience." /* 0x66f78c */}, {0x42b, "This button increases the belief in RALFism.  RALFists believe in REINCARNATION." /* 0x66f854 */}, {0x42c, "This button increases the belief in SUMAism.  SUMAists believe in MULTIPLE afterlife experiences." /* 0x66f7f0 */}, {0x42d, "This button increases the belief in ALFism.  ALFists believe in NO REINCARNATION." /* 0x66f8a8 */},
     };
-    intptr_t id = wm_get_data(c, 0);
+    intptr_t id = wm_get_key(c);
     int x, y;
     control_centre(c, &x, &y);
     const char *text = "I have no idea what this button does." /* 0x66f944 */;
@@ -1602,7 +1611,7 @@ static void help_for(WmWindow *c)
  * the Planetview's rectangle instead of the disaster window's.) */
 static void disaster_help(WmWindow *c)
 {
-    intptr_t id = wm_get_data(c, 0);
+    intptr_t id = wm_get_key(c);
     int x, y;
     control_centre(c, &x, &y);
     if (id == 1)

@@ -4,13 +4,13 @@
  * Menus are windows too. A menu (bar or pop-up) is a container window
  * whose children are items; an item's child, if it has one, is its pop-up
  * menu, positioned next to (or below) the item. Every window of a menu
- * tree has menu_proc (0x4c84c7) and a style word in its extra data at 0:
+ * tree has menu_proc (0x4c84c7) and a MenuData whose style (the window's
+ * key, wm_get_key) is:
  *
  *   container: MENU_IS_MENU | MENU_HORIZONTAL / MENU_FIXED / ... (MENU_BAR
  *              = 0x3c: the window manager's WM_F_MENUBAR bar)
  *   item:      MENU_IS_ITEM | MENU_TEXT or MENU_SEPARATOR | MENU_CHECKABLE,
- *              MENU_CHECKED, MENU_HILITE; +4 font, +8 data (non-text
- *              items), +0x0c the command id
+ *              MENU_CHECKED, MENU_HILITE
  *
  * Choosing an item (mouse release on it, Enter, or its '&' key) closes the
  * menus and sends WM_MSG_MENU_COMMAND (0x1006) to the menu bar's owner
@@ -44,10 +44,15 @@
 #define MENU_TEXT 0x01000000u    /* the label is the title; a tab separates a right-aligned part */
 #define MENU_SEPARATOR 0x08000000u
 
-#define MENU_DATA_STYLE 0x00
-#define MENU_DATA_FONT 0x04
-#define MENU_DATA_VALUE 0x08
-#define MENU_DATA_ID 0x0c
+/* A menu window's extra data (the original's 4 bytes for a container,
+ * 0x14 for an item; the port gives both the whole struct). */
+typedef struct MenuData {
+    uintptr_t style; /* +0x00 MENU_*; the key */
+    uint32_t font;   /* +0x04 item: label font */
+    intptr_t value;  /* +0x08 item: data of a non-text item */
+    uint32_t id;     /* +0x0c item: the command id */
+} MenuData;
+static inline MenuData *menu_data(const WmWindow *w) { return (MenuData *)wm_extra(w, sizeof(MenuData)); }
 
 /* 0x4c6c64: the nine frame bitmaps (not owned): corners, edges and the
  * fill; the game loads 0x4010-0x4018 in this order. */

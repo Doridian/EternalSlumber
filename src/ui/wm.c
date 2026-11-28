@@ -445,20 +445,21 @@ void wm_set_frame(GfxSurface *top_left, GfxSurface *top, GfxSurface *top_right, 
 
 /* -------------------------------------------------------------- data */
 
-/* 0x4c5a00. Like the original, offset == extra_size is accepted (it wrote
- * 4 bytes past the block); the port allocates a spare slot for it. */
-void wm_set_data(WmWindow *w, uint32_t offset, intptr_t value)
+/* 0x4c5a47 / 0x4c5a00 */
+void *wm_extra(const WmWindow *w, size_t size)
 {
-    if (w && offset <= w->extra_size)
-        w->extra[offset / 4] = value;
+    return w && size && w->extra_size >= size ? w->extra : NULL;
 }
 
-/* 0x4c5a47 */
-intptr_t wm_get_data(const WmWindow *w, uint32_t offset)
+/* 0x4c5a47(w, 0). The key is the first member of every kind's struct, an
+ * intptr_t or (the list box's) a pointer of the same size. */
+intptr_t wm_get_key(const WmWindow *w)
 {
-    if (!w || w->extra_size == 0 || offset > w->extra_size)
-        return 0;
-    return w->extra[offset / 4];
+    _Static_assert(sizeof(intptr_t) == sizeof(void *), "the key may be a pointer");
+    intptr_t key = 0;
+    if (w && w->extra_size >= sizeof key)
+        memcpy(&key, w->extra, sizeof key);
+    return key;
 }
 
 const char *wm_get_title(const WmWindow *w) { return w ? w->title : NULL; }        /* 0x4c5aa8 */
@@ -600,7 +601,7 @@ static WmWindow *alloc_window(uint32_t extra_size)
     WmWindow *w = calloc(1, sizeof *w);
     if (!w)
         return NULL;
-    w->extra = calloc(extra_size / 4 + 1, sizeof *w->extra);
+    w->extra = calloc(1, extra_size ? extra_size : 1);
     if (!w->extra) {
         free(w);
         return NULL;
@@ -980,7 +981,7 @@ static void min_button_rect(WmWindow *w, GfxRect *out)
 {
     if (!(w->flags & WM_F_MINIMIZABLE))
         return;
-    const GfxSurface *bmp = (const GfxSurface *)wm_get_data(w->min_button, CTL_BUTTON_BITMAP);
+    const GfxSurface *bmp = ctl_button_bitmap(w->min_button);
     if (!bmp) {
         gfx_rect_set(out, 0, 0, 0, 0);
         return;
@@ -1095,7 +1096,7 @@ bool wm_toggle_minimized(WmWindow *w)
 {
     if (!w || !(w->flags & WM_F_MINIMIZABLE) || !w->min_button || !w->button_under)
         return false;
-    const GfxSurface *bmp = (const GfxSurface *)wm_get_data(w->min_button, CTL_BUTTON_BITMAP);
+    const GfxSurface *bmp = ctl_button_bitmap(w->min_button);
     GfxSurface *under = w->button_under;
     GfxRect br;
     if (!w->minimized) {
@@ -1109,7 +1110,7 @@ bool wm_toggle_minimized(WmWindow *w)
         min_button_rect(w, &br);
         gfx_blit(under, 0, 0, br.right - br.left + 1, br.bottom - br.top + 1, w->surface, br.left, br.top);
         place_min_button(w);
-        ctl_button_draw(w->min_button, (unsigned)wm_get_data(w->min_button, CTL_BUTTON_STATE) | 3);
+        ctl_button_draw(w->min_button, ctl_button_state(w->min_button) | 3);
         WmWindow *parent = w->parent;
         int x = parent ? parent->client.left : 0, y = parent ? parent->client.top : 0;
         if (parent)
@@ -1127,7 +1128,7 @@ bool wm_toggle_minimized(WmWindow *w)
     min_button_rect(w, &br);
     gfx_blit(under, 0, 0, br.right - br.left + 1, br.bottom - br.top + 1, w->surface, br.left, br.top);
     place_min_button(w);
-    ctl_button_draw(w->min_button, (unsigned)wm_get_data(w->min_button, CTL_BUTTON_STATE) | 3);
+    ctl_button_draw(w->min_button, ctl_button_state(w->min_button) | 3);
     w->minimized = false;
     if (wm_is_visible(w) && w->parent)
         relayout_icons(w->parent, old_left, old_top);
@@ -1228,7 +1229,7 @@ void wm_mouse_event(int event, int x, int y)
     WmWindow *w = wm_window_at(x, y);
     if (!w)
         return;
-    if (g_open_menu && !(wm_get_data(w, 0) & 0x800000) && event == 5) {
+    if (g_open_menu && !(wm_get_key(w) & MENU_IS_ITEM) && event == 5) {
         /* a click outside the open menu goes to the menu's owner */
         wm_send(g_open_menu->parent, w, WM_MSG_LBUTTONUP, x, y);
         return;
@@ -1547,7 +1548,7 @@ intptr_t wm_default_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
 
     case WM_MSG_SHOW:
         if (a && (w->flags & WM_F_MINIMIZABLE))
-            ctl_button_draw(w->min_button, (unsigned)wm_get_data(w->min_button, CTL_BUTTON_STATE) | 3);
+            ctl_button_draw(w->min_button, ctl_button_state(w->min_button) | 3);
         if ((w->flags & WM_F_MINIMIZABLE) && w->minimized && !a && w->parent)
             relayout_icons(w->parent, w->rect.left, w->rect.top);
         return 0;

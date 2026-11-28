@@ -13,6 +13,15 @@
 
 #define TEXT_SIZE 0x100
 
+/* For reading: f's data, or zeros (the original's wm_get_data on a
+ * window without it). */
+static const CtlText *tx(const WmWindow *f)
+{
+    static const CtlText none;
+    const CtlText *d = ctl_text(f);
+    return d ? d : &none;
+}
+
 /* 0x4bc783: frees the text buffer */
 static void text_free(WmWindow *f)
 {
@@ -29,7 +38,7 @@ static void text_free(WmWindow *f)
 WmWindow *ctl_text_create(WmWindow *parent, GfxRect *r, uint32_t id, uint8_t bg, uint8_t fg1, uint8_t fg2, uint8_t cur1,
                           uint8_t cur2, uint32_t font, unsigned style)
 {
-    WmWindow *f = wm_create_window(parent, r, ctl_text_proc, WM_F_NOTITLE | WM_F_VISIBLE, 0x2c);
+    WmWindow *f = wm_create_window(parent, r, ctl_text_proc, WM_F_NOTITLE | WM_F_VISIBLE, sizeof(CtlText));
     if (!f)
         return NULL;
     f->title = calloc(TEXT_SIZE, 1);
@@ -40,16 +49,17 @@ WmWindow *ctl_text_create(WmWindow *parent, GfxRect *r, uint32_t id, uint8_t bg,
     if (style & CTL_TEXT_FOCUS)
         ctl_blink_field = f;
     f->title_size = TEXT_SIZE - 1;
-    wm_set_data(f, CTL_TEXT_LEN, 0);
-    wm_set_data(f, CTL_TEXT_BG, bg);
-    wm_set_data(f, CTL_TEXT_FG1, fg1);
-    wm_set_data(f, CTL_TEXT_FG2, fg2);
-    wm_set_data(f, CTL_TEXT_CURSOR, '|');
-    wm_set_data(f, CTL_TEXT_CUR1, cur1);
-    wm_set_data(f, CTL_TEXT_CUR2, cur2);
-    wm_set_data(f, CTL_TEXT_FONT, font);
-    wm_set_data(f, CTL_TEXT_ID, id);
-    wm_set_data(f, CTL_TEXT_STYLE, style);
+    CtlText *d = ctl_text(f);
+    d->len = 0;
+    d->bg = bg;
+    d->fg1 = fg1;
+    d->fg2 = fg2;
+    d->cursor = '|';
+    d->cur1 = cur1;
+    d->cur2 = cur2;
+    d->font = font;
+    d->id = id;
+    d->style = style;
     wm_show(f, true);
     wm_raise(f);
     return f;
@@ -64,15 +74,15 @@ void ctl_text_draw(WmWindow *f)
     if (!f || !f->surface || !f->title)
         return;
     int w = f->rect.right - f->rect.left;
-    uint32_t font = (uint32_t)wm_get_data(f, CTL_TEXT_FONT);
-    uint8_t bg = (uint8_t)wm_get_data(f, CTL_TEXT_BG);
-    unsigned c1 = (uint8_t)wm_get_data(f, CTL_TEXT_FG1), c2 = (uint8_t)wm_get_data(f, CTL_TEXT_FG2);
+    uint32_t font = tx(f)->font;
+    uint8_t bg = tx(f)->bg;
+    unsigned c1 = tx(f)->fg1, c2 = tx(f)->fg2;
     int fh = gfx_font_height(font);
     int h = f->rect.bottom - f->rect.top + 1;
     if (h > fh + 3)
         h = fh + 3;
     GfxRect clip = {1, w - 1, 1, h - 1};
-    if (wm_get_data(f, CTL_TEXT_STYLE) & CTL_TEXT_READONLY) {
+    if (tx(f)->style & CTL_TEXT_READONLY) {
         c1 = 0x24;
         c2 = 0x13;
     }
@@ -85,7 +95,8 @@ void ctl_text_draw(WmWindow *f)
         p++;
     GfxRect area = clip;
     int x = gfx_font_draw_text(f->surface, 1, 1, &clip, &area, p, 0);
-    wm_set_data(f, CTL_TEXT_CURSOR_X, x + 1);
+    if (ctl_text(f))
+        ctl_text(f)->cursor_x = x + 1;
     if (prev)
         gfx_font_select(prev);
 }
@@ -96,8 +107,8 @@ void ctl_text_draw_cursor(WmWindow *f, bool phase)
     if (!f || !f->surface)
         return;
     int w = f->rect.right - f->rect.left, h = f->rect.bottom - f->rect.top;
-    uint32_t font = (uint32_t)wm_get_data(f, CTL_TEXT_FONT);
-    int x = (int)wm_get_data(f, CTL_TEXT_CURSOR_X);
+    uint32_t font = tx(f)->font;
+    int x = tx(f)->cursor_x;
     int right = x + 0x13;
     if (right > w - 2)
         right = w - 2;
@@ -105,11 +116,11 @@ void ctl_text_draw_cursor(WmWindow *f, bool phase)
     uint32_t prev = gfx_font_select(font);
     unsigned colors[2] = {0x13, 0x13};
     if (phase) {
-        colors[0] = (uint8_t)wm_get_data(f, CTL_TEXT_CUR1);
-        colors[1] = (uint8_t)wm_get_data(f, CTL_TEXT_CUR2);
+        colors[0] = tx(f)->cur1;
+        colors[1] = tx(f)->cur2;
     }
     gfx_font_set_colors(font, 1, 2, colors);
-    gfx_font_draw_char(f->surface, (uint8_t)wm_get_data(f, CTL_TEXT_CURSOR), x, 1, &clip);
+    gfx_font_draw_char(f->surface, tx(f)->cursor, x, 1, &clip);
     if (prev)
         gfx_font_select(prev);
     if (clip.left <= clip.right)
@@ -126,7 +137,10 @@ static bool accepted(int ch)
 /* 0x4bcb13 */
 intptr_t ctl_text_proc(WmWindow *f, unsigned msg, intptr_t a, intptr_t b)
 {
-    unsigned style = (unsigned)wm_get_data(f, CTL_TEXT_STYLE);
+    CtlText *d = ctl_text(f);
+    if (!d)
+        return wm_default_proc(f, msg, a, b);
+    unsigned style = d->style;
     switch (msg) {
     case WM_MSG_ACTIVATE:
         if (style & CTL_TEXT_READONLY) {
@@ -148,23 +162,23 @@ intptr_t ctl_text_proc(WmWindow *f, unsigned msg, intptr_t a, intptr_t b)
     case WM_MSG_CHAR: {
         if (style & CTL_TEXT_READONLY)
             break;
-        int len = (int)wm_get_data(f, CTL_TEXT_LEN);
+        int len = d->len;
         if (a == 8) {
             if (len) {
-                wm_set_data(f, CTL_TEXT_LEN, len - 1);
+                d->len = len - 1;
                 f->title[len - 1] = 0;
                 ctl_text_draw(f);
                 wm_redraw(f, NULL);
             }
         } else if (a == 0xd) {
-            wm_send(f->parent, f->parent, CTL_TEXT_MSG_ENTER, (intptr_t)f, wm_get_data(f, CTL_TEXT_ID));
+            wm_send(f->parent, f->parent, CTL_TEXT_MSG_ENTER, (intptr_t)f, d->id);
         } else if (accepted((int)a) && f->title && (uint32_t)len < f->title_size) {
             int ch = (int)a;
             if (style & CTL_TEXT_UPPER)
                 ch = toupper(ch);
             f->title[len] = (char)ch;
             f->title[len + 1] = 0;
-            wm_set_data(f, CTL_TEXT_LEN, len + 1);
+            d->len = len + 1;
             ctl_text_draw(f);
             wm_redraw(f, NULL);
             ctl_blink_phase = false;
@@ -173,16 +187,16 @@ intptr_t ctl_text_proc(WmWindow *f, unsigned msg, intptr_t a, intptr_t b)
     }
     case WM_MSG_RBUTTONDOWN:
         if ((style & CTL_TEXT_RCLICK) && f->parent)
-            wm_send(f->parent, f->parent, CTL_TEXT_MSG_RCLICK, (intptr_t)f, wm_get_data(f, CTL_TEXT_ID));
+            wm_send(f->parent, f->parent, CTL_TEXT_MSG_RCLICK, (intptr_t)f, d->id);
         break;
     case CTL_TEXT_MSG_SET:
         if (!a) {
             if (f->title)
                 f->title[0] = 0;
-            wm_set_data(f, CTL_TEXT_LEN, 0);
+            d->len = 0;
         } else {
             wm_set_title(f, (const char *)a);
-            wm_set_data(f, CTL_TEXT_LEN, f->title ? (intptr_t)strlen(f->title) : 0);
+            d->len = f->title ? (int)strlen(f->title) : 0;
         }
         ctl_text_draw(f);
         wm_redraw(f, NULL);
@@ -195,10 +209,9 @@ intptr_t ctl_text_proc(WmWindow *f, unsigned msg, intptr_t a, intptr_t b)
         break;
     case CTL_TEXT_MSG_GET_ID:
         /* the original reads the id and returns nothing useful */
-        return wm_get_data(f, CTL_TEXT_ID);
+        return d->id;
     case CTL_TEXT_MSG_READONLY:
-        style = a ? (style | CTL_TEXT_READONLY) : (style & ~CTL_TEXT_READONLY);
-        wm_set_data(f, CTL_TEXT_STYLE, style);
+        d->style = a ? (style | CTL_TEXT_READONLY) : (style & ~CTL_TEXT_READONLY);
         ctl_text_draw(f);
         ctl_text_draw_cursor(f, a == 0);
         break;

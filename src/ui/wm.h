@@ -27,6 +27,7 @@
 #define ETERNALSLUMBER_UI_WM_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "gfx/surface.h"
@@ -116,7 +117,7 @@ struct WmWindow {
     GfxRect client;            /* +0x24 local */
     uint32_t z;                /* +0x34 painting order, lower = in front */
     uint32_t flags;            /* +0x38 WM_F_* */
-    uint32_t extra_size;       /* +0x3c bytes of extra data */
+    uint32_t extra_size;       /* +0x3c size of `extra` in bytes */
     WmProc proc;               /* +0x40 */
     RgnNode *invalid;          /* +0x44 pending wm_invalidate rectangles (screen) */
     WmWindow *top_bar;         /* +0x48 read by the menu bar layout */
@@ -135,7 +136,7 @@ struct WmWindow {
     uint32_t saved_flags;      /* +0xa1 flags before minimizing */
     WmWindow *close_button;    /* +0xa5 menu bar only */
     PlatCursor *cursor;        /* +0xa9 NULL: keep the current one */
-    intptr_t *extra;           /* +0xad extra data, one slot per 4 bytes */
+    void *extra;               /* +0xad extra data: the window kind's own struct (wm_extra) */
 };
 
 /* Optional hooks into the game and the platform. All may be NULL. (The
@@ -296,9 +297,19 @@ void wm_set_default_cursor(PlatCursor *c); /* 0x4c620d */
 void wm_set_open_menu(WmWindow *menu);
 WmWindow *wm_open_menu(void);
 
-/* --- extra data and title ---------------------------------------------------------- */
-void wm_set_data(WmWindow *w, uint32_t offset, intptr_t value); /* 0x4c5a00 */
-intptr_t wm_get_data(const WmWindow *w, uint32_t offset);       /* 0x4c5a47 */
+/* --- extra data and title ---------------------------------------------------------- *
+ * wm_create_window gives a window extra_size zeroed bytes of extra data.
+ * The original reads and writes it as dwords at byte offsets (wm_set_data
+ * 0x4c5a00, wm_get_data 0x4c5a47); in the port each kind of window keeps
+ * its own struct there (CtlButton, CtlScroll, MenuData, ...) and reaches
+ * it with wm_extra. Every such struct starts with an intptr_t-sized
+ * member, the key: a control's id, a menu's style, ... */
+/* w's extra data if w exists and has at least `size` bytes of it, else
+ * NULL (where the original's wm_get_data returned 0). */
+void *wm_extra(const WmWindow *w, size_t size);
+/* wm_get_data(w, 0): the key, which the window manager and ctl_find_by_id
+ * read without knowing the window's kind; 0 without extra data. */
+intptr_t wm_get_key(const WmWindow *w);
 const char *wm_get_title(const WmWindow *w);                     /* 0x4c5aa8 */
 int wm_title_capacity(const WmWindow *w);                        /* 0x4c5acf */
 int wm_title_length(const WmWindow *w);                          /* 0x4c5af7 */

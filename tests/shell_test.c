@@ -353,7 +353,7 @@ static void click_child(WmWindow *w, int id)
 static void click_slider(WmWindow *w, int id)
 {
     WmWindow *c = w ? ctl_find_by_id(w->children, id) : NULL;
-    while (c && wm_get_data(c, CTL_SCROLL_KIND) != CTL_SCROLL_TRACK)
+    while (c && !(ctl_scroll(c) && ctl_scroll(c)->kind == CTL_SCROLL_TRACK))
         c = c->parent;
     CHECK(c != NULL);
     if (!c)
@@ -370,7 +370,7 @@ static void click_slider(WmWindow *w, int id)
 static int slider_pos(WmWindow *w, int id)
 {
     WmWindow *c = w ? ctl_find_by_id(w->children, id) : NULL;
-    while (c && wm_get_data(c, CTL_SCROLL_KIND) != CTL_SCROLL_TRACK)
+    while (c && !(ctl_scroll(c) && ctl_scroll(c)->kind == CTL_SCROLL_TRACK))
         c = c->parent;
     return c ? ctl_scroll_get_pos(c) : -1;
 }

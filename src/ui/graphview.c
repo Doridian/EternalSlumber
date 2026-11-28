@@ -1485,7 +1485,7 @@ static void graphview_help(WmWindow *c)
         "This button changes the focus of the History Graph to the most recent 25 YEARS.",
         "This button changes the focus of the History Graph to the most recent 500 YEARS.",
         "This button changes the focus of the History Graph to the most recent 10000 YEARS."};
-    unsigned id = (unsigned)wm_get_data(c, 0);
+    unsigned id = (unsigned)ctl_get_id(c);
     int x = ((c->rect.right - c->rect.left) >> 1) + g_win->rect.left + c->rect.left;
     int y = ((c->rect.bottom - c->rect.top) >> 1) + g_win->rect.top + c->rect.top;
     if (id == 1)
