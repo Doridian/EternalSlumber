@@ -279,7 +279,6 @@ static void status_line(unsigned set, unsigned index, int x, int y)
     char buf[96], num[FMT_NUM_LEN];
     bool hell = g_plane == GS_PLANE_HELL;
     const SimCell *s = sim_cell(x, y);
-    uint32_t s1 = sim_cell_u32(s, 1), s5 = sim_cell_u32(s, 5), s9 = sim_cell_u32(s, 9);
     int ty = g_rows * 8 + 0xf0, y2 = g_rows * 8 + 0xfa, y3 = g_rows * 8 + 0x104;
     fill(0x11, top, 0xdc, 10, 100);
     fill(0x32, g_rows * 8 + 0xf7, 0xa5, 0x15, 100);
@@ -300,7 +299,7 @@ static void status_line(unsigned set, unsigned index, int x, int y)
         break;
     case 5: {
         text_at(0x19, ty, &r, hell ? "An OMNIBOLGE" /* 0x661df4 */ : "A LOVE DOME" /* 0x661e04 */, 0);
-        uint32_t sum = s1 + s5 + s9, c = CAP(set5, index) / 100;
+        uint32_t sum = s->omnibolge.kept + s->omnibolge.released + s->omnibolge.to_heaven, c = CAP(set5, index) / 100;
         snprintf(buf, sizeof buf, "%s SOULs (%d%% Full)" /* 0x661e10 */, fmt_thousands(num, sum),
                  (int)(c ? sum / c : 0));
         text_at(0x32, y2, &r, buf, 0);
@@ -313,22 +312,24 @@ static void status_line(unsigned set, unsigned index, int x, int y)
         text_at(0x19, ty, &r, hell ? "An Infernal Distopia" /* 0x66210c */ : "A Divine Utopia" /* 0x66213c */, 0);
         snprintf(buf, sizeof buf,
                  (hell ? "%s Demons (%d%% Full)" /* 0x662124 */ : "%s Angels (%d%% Full)" /* 0x66214c */),
-                 fmt_thousands(num, s1), (int)pct_of(s1, CAP(set7, index)));
+                 fmt_thousands(num, s->topia.workers), (int)pct_of(s->topia.workers, CAP(set7, index)));
         text_at(0x32, y2, &r, buf, 0);
         break;
     case 8:
         text_at(0x19, ty, &r,
                 (hell ? "A Demonic Boot Camp" /* 0x66217c */ : "An Angelic Training Center" /* 0x6621a8 */), 0);
         snprintf(buf, sizeof buf,
-                 (hell ? "%d trained last year" /* 0x662190 */ : "%d trained last year" /* 0x6621c4 */), (int)s5);
+                 (hell ? "%d trained last year" /* 0x662190 */ : "%d trained last year" /* 0x6621c4 */),
+                 (int)s->training.trained_last);
         text_at(0x32, y2, &r, buf, 0);
-        snprintf(buf, sizeof buf, "%d%% of Capacity" /* 0x6621dc */, (int)pct_of(s5, CAP(set8, index)));
+        snprintf(buf, sizeof buf, "%d%% of Capacity" /* 0x6621dc */,
+                 (int)pct_of(s->training.trained_last, CAP(set8, index)));
         text_at(0x32, y3, &r, buf, 0);
         break;
     case 9:
         text_at(0x19, ty, &r, hell ? "A Hellish Port" /* 0x661f8c */ : "A Heavenly Port" /* 0x661f9c */, 0);
-        snprintf(buf, sizeof buf, "%s SOULs (%d%% Full)" /* 0x661fac */, fmt_thousands(num, s5),
-                 (int)pct_of(s5, CAP(set9, index)));
+        snprintf(buf, sizeof buf, "%s SOULs (%d%% Full)" /* 0x661fac */, fmt_thousands(num, s->port.souls_last),
+                 (int)pct_of(s->port.souls_last, CAP(set9, index)));
         text_at(0x32, y2, &r, buf, 0);
         break;
     case 10:
@@ -336,13 +337,13 @@ static void status_line(unsigned set, unsigned index, int x, int y)
         break;
     case 12:
         text_at(0x19, ty, &r, hell ? "A Road in Hell" /* 0x661eec */ : "A Road in Heaven" /* 0x661efc */, 0);
-        snprintf(buf, sizeof buf, "%s SOULs" /* 0x661f10 */, fmt_thousands(num, s9));
+        snprintf(buf, sizeof buf, "%s SOULs" /* 0x661f10 */, fmt_thousands(num, s->road.traffic));
         text_at(0x32, y2, &r, buf, 0);
         break;
     case 13:
         text_at(0x19, ty, &r, hell ? "A Gate in HELL" /* 0x661e68 */ : "A Gate in HEAVEN" /* 0x661e78 */, 0);
-        snprintf(buf, sizeof buf, "%s SOULs (%d%% Full)" /* 0x661e8c */, fmt_thousands(num, s5),
-                 (int)pct_of(s5, CAP(set13, index >> 1)));
+        snprintf(buf, sizeof buf, "%s SOULs (%d%% Full)" /* 0x661e8c */, fmt_thousands(num, s->gate.souls_last),
+                 (int)pct_of(s->gate.souls_last, CAP(set13, index >> 1)));
         text_at(0x32, y2, &r, buf, 0);
         break;
     case 14:
@@ -360,9 +361,10 @@ static void status_line(unsigned set, unsigned index, int x, int y)
         break;
     case 17:
         text_at(0x19, ty, &r, "A KStation" /* 0x66207c */, 0);
-        snprintf(buf, sizeof buf, "Serving %s SOULs" /* 0x662088 */, fmt_thousands(num, s5));
+        snprintf(buf, sizeof buf, "Serving %s SOULs" /* 0x662088 */, fmt_thousands(num, s->station.souls_last));
         text_at(0x32, y2, &r, buf, 0);
-        snprintf(buf, sizeof buf, "%d%% Full" /* 0x66209c */, (int)pct_of(s5, CAP(set17, s->b[10])));
+        snprintf(buf, sizeof buf, "%d%% Full" /* 0x66209c */,
+                 (int)pct_of(s->station.souls_last, CAP(set17, s->station.spec)));
         text_at(0x32, y3, &r, buf, 0);
         break;
     case 18:
@@ -376,14 +378,14 @@ static void status_line(unsigned set, unsigned index, int x, int y)
         break;
     case 29:
         text_at(0x19, ty, &r, "An AD INFINITUM SIPHON" /* 0x661dc4 */, 0);
-        snprintf(buf, sizeof buf, "Local charge of %d Qs" /* 0x661ddc */, (int)s1);
+        snprintf(buf, sizeof buf, "Local charge of %d Qs" /* 0x661ddc */, (int)s->siphon.charge);
         text_at(0x32, y2, &r, buf, 0);
         break;
     case 30:
         text_at(0x19, ty, &r, "A Limbo Bar" /* 0x661f5c */, 0);
-        snprintf(buf, sizeof buf, "%s SOULs last year" /* 0x661f68 */, fmt_thousands(num, s5));
+        snprintf(buf, sizeof buf, "%s SOULs last year" /* 0x661f68 */, fmt_thousands(num, s->limbo.souls_last));
         text_at(0x32, y2, &r, buf, 0);
-        snprintf(buf, sizeof buf, "%s SOULs Served" /* 0x661f7c */, fmt_thousands(num, s9));
+        snprintf(buf, sizeof buf, "%s SOULs Served" /* 0x661f7c */, fmt_thousands(num, s->limbo.served));
         text_at(0x32, y3, &r, buf, 0);
         break;
     }
@@ -491,7 +493,7 @@ static void focus_labels(void)
     fill(0xc5, 0x86, 0x1b, 9, 0x47);
     font_colors(0x1a, 0x1a);
     gfx_font_select(FONT);
-    unsigned p = (unsigned)s->b[0xf] * 100 / 0xff;
+    unsigned p = (unsigned)s->zone.temp_focus * 100 / 0xff;
     snprintf(buf, sizeof buf, "%d%%" /* 0x6623a4 */, (int)p);
     gfx_font_draw_text(g_win->surface, 0x1a, 0x87, NULL, NULL, buf, 0);
     snprintf(buf, sizeof buf, "%d%%" /* 0x6623ac */, (int)(100 - p));
@@ -532,7 +534,7 @@ static void knob1(int x, int y)
 /* 0x46e334 */
 static void knob1_place(void)
 {
-    int v = (int)mul_div_clamp(cell_sim()->b[0x10], 0xff, 99) + 0x40;
+    int v = (int)mul_div_clamp(cell_sim()->zone.perm_focus, 0xff, 99) + 0x40;
     if (v > 0xa2)
         v = 0xa3;
     if (v < 0x41)
@@ -552,8 +554,8 @@ static void fund_slide(int x)
         v = 0x4a;
     int prev = select_cell_plane();
     SimCell *s = cell_sim();
-    s->b[0x10] = v - 0x4a < 1 ? 1 : (uint8_t)mul_div_clamp((uint32_t)(v - 0x4a), 99, 0xff);
-    s->b[0xf] = (uint8_t)-s->b[0x10];
+    s->zone.perm_focus = v - 0x4a < 1 ? 1 : (uint8_t)mul_div_clamp((uint32_t)(v - 0x4a), 99, 0xff);
+    s->zone.temp_focus = (uint8_t)-s->zone.perm_focus;
     x -= 10;
     if (x > 0xa2)
         x = 0xa3;
@@ -565,7 +567,7 @@ static void fund_slide(int x)
     restore_plane(prev);
 }
 
-/* 0x4699d5: the lock (sim +0xe bit 7) and its label */
+/* 0x4699d5: the lock (SIM_ZONE_LOCKED) and its label */
 static void lock_set(bool on)
 {
     GfxRect r = {0x32, 0xdc, 0x4c, 0x7e};
@@ -575,11 +577,11 @@ static void lock_set(bool on)
     font_colors(0x13, 0x13);
     gfx_font_select(FONT);
     if (!on) {
-        s->b[0xe] &= 0x7f;
+        s->zone.lock &= (uint8_t)~SIM_ZONE_LOCKED;
         text_at(0x32, 0x4c, &r, "UNLOCKED" /* 0x6618c0 */, GFX_TEXT_NOJUSTIFY);
         press(MICROVIEW_LOCK, false);
     } else {
-        s->b[0xe] |= 0x80;
+        s->zone.lock |= SIM_ZONE_LOCKED;
         unsigned lvl = g_index < 0x5b ? g_index % 13u : (uint8_t)(g_index + 0xa5);
         snprintf(buf, sizeof buf, "LOCKED (%d\010/year)" /* 0x6618ac */, (int)lvl);
         text_at(0x32, 0x4c, &r, buf, GFX_TEXT_NOJUSTIFY);
@@ -657,12 +659,12 @@ static void loan_panel(void)
 {
     if (!g_win)
         return;
-    const SimCell *s = cell_sim();
-    uint32_t owed = sim_cell_u32(s, 1);
-    int8_t years = (int8_t)s->b[5], rate = (int8_t)s->b[6];
+    const SimCellBank *s = &cell_sim()->bank;
+    uint32_t owed = s->loan;
+    int8_t years = s->years_left, rate = s->rate;
     GfxRect r = {0x61, 0xe4, 0xa0, 0xd7};
     char buf[96], num[FMT_NUM_LEN];
-    uint32_t soul_rate = g_state.unk_630430;
+    uint32_t soul_rate = g_state.soul_rate;
     PlaneStats *realm = realm_cur();
     bool hell = g_plane == GS_PLANE_HELL;
     fill(0x62, 0xa0, 0x83, 0x32, 100);
@@ -670,8 +672,8 @@ static void loan_panel(void)
         font_colors(0x1a, 0x1a);
         gfx_font_select(FONT);
         uint32_t avail = CAP(set19, g_index);
-        if (realm->unk_80ef < 0x14) {
-            int8_t c = (int8_t)(realm->unk_80ef + 1);
+        if (realm->loans < 0x14) {
+            int8_t c = (int8_t)(realm->loans + 1);
             if (hell) {
                 snprintf(buf, sizeof buf, "Loan Available: %s\010" /* 0x6616f0 */, fmt_thousands(num, avail));
                 text_at(0x62, 0xa0, &r, buf, GFX_TEXT_NOJUSTIFY);
@@ -739,17 +741,17 @@ static void loan_action(void)
 {
     int prev = g_world.plane;
     views_select_plane(g_plane);
-    SimCell *s = cell_sim();
-    uint32_t owed = sim_cell_u32(s, 1);
+    SimCellBank *s = &cell_sim()->bank;
+    uint32_t owed = s->loan;
     PlaneStats *realm = realm_cur();
     if (owed == 0) {
         if (ask("Are your sure you want to take out this loan?" /* 0x661830 */,
                 "&You Bet!\0~&No Way\0" /* 0x66181c */) == 1) {
-            s->b[5] = 100;
-            realm->unk_80ef++;
-            s->b[6] = realm->unk_80ef;
+            s->years_left = 100;
+            realm->loans++;
+            s->rate = (int8_t)realm->loans;
             uint32_t amount = CAP(set19, g_index);
-            sim_cell_set_u32(s, 1, amount);
+            s->loan = amount;
             bignum_add(&g_state.pennies, amount);
             g_build.status_dirty = 1;
             loan_panel();
@@ -758,8 +760,8 @@ static void loan_action(void)
         ask("You don't have enough Pennies to pay off this Loan!" /* 0x6617e8 */, "&Heck!\0" /* 0x6617e0 */);
     } else {
         bignum_sub(&g_state.pennies, owed);
-        sim_cell_set_u32(s, 1, 0);
-        realm->unk_80ef--;
+        s->loan = 0;
+        realm->loans--;
         g_build.status_dirty = 1;
         loan_panel();
     }
@@ -784,8 +786,8 @@ static void training_text(void)
                                          : "%d to %d%% of all Demon applicants." /* 0x6623fc */),
              lo, lo + 0x32);
     text_at(0x1c, 0xc3, &r, buf, GFX_TEXT_NOJUSTIFY | GFX_TEXT_CENTER);
-    if (!(s->b[0xd] & 0x80))
-        snprintf(buf, sizeof buf, "Now accepting %d%% of applicants." /* 0x662434 */, s->b[0xd] & 0x7f);
+    if (!(s->training.accept & SIM_TRAINING_INACTIVE))
+        snprintf(buf, sizeof buf, "Now accepting %d%% of applicants." /* 0x662434 */, s->training.accept & 0x7f);
     else
         snprintf(buf, sizeof buf, "%s", "Currently Inactive." /* 0x662420 */);
     text_at(0x1c, 0xcd, &r, buf, GFX_TEXT_NOJUSTIFY | GFX_TEXT_CENTER);
@@ -806,7 +808,7 @@ static void omnibolge_text(void)
             (g_plane == GS_PLANE_HELL ? "This Omnibolge" /* 0x662458 */ : "This Love Dome" /* 0x662468 */),
             GFX_TEXT_NOJUSTIFY | GFX_TEXT_CENTER);
     text_at(0x1c, 0xc3, &r, "is currently accepting" /* 0x662478 */, GFX_TEXT_NOJUSTIFY | GFX_TEXT_CENTER);
-    snprintf(buf, sizeof buf, "%d%% of passing SOULs." /* 0x662490 */, cell_sim()->b[0xd]);
+    snprintf(buf, sizeof buf, "%d%% of passing SOULs." /* 0x662490 */, cell_sim()->omnibolge.accept);
     text_at(0x1c, 0xcd, &r, buf, GFX_TEXT_NOJUSTIFY | GFX_TEXT_CENTER);
     wm_redraw(g_win, &r);
 }
@@ -838,7 +840,7 @@ static int accept_knob_x(unsigned v)
 static void accept_panel(void)
 {
     const SimCell *s = cell_sim();
-    int v = accept_knob_x(g_set == 8 ? s->b[0xd] & 0x7fu : s->b[0xd]);
+    int v = accept_knob_x(g_set == 8 ? s->training.accept & 0x7fu : s->omnibolge.accept);
     if (g_set == 8) {
         int lo = (g_index & ~1) * -10 + 0x32;
         int w = lo * 0xa4 / 100;
@@ -849,7 +851,7 @@ static void accept_panel(void)
             int w2 = (0x32 - lo) * 0xa4 / 100;
             fill(0xd2 - w2, 0xaf, w2, 4, c);
         }
-        if (!(s->b[0xd] & 0x80)) {
+        if (!(s->training.accept & SIM_TRAINING_INACTIVE)) {
             label(MICROVIEW_ACTIVE, "ON" /* 0x6624ac */);
             press(MICROVIEW_ACTIVE, true);
         } else {
@@ -863,16 +865,16 @@ static void accept_panel(void)
     knob2(v, 0xa1);
 }
 
-/* 0x46ef1f: training centre on / off (sim +0xd bit 7 = off) */
+/* 0x46ef1f: training centre on / off (SIM_TRAINING_INACTIVE) */
 static void training_active(bool on)
 {
     SimCell *s = cell_sim();
     if (!on) {
-        s->b[0xd] |= 0x80;
+        s->training.accept |= SIM_TRAINING_INACTIVE;
         label(MICROVIEW_ACTIVE, "OFF" /* 0x6624b4 */);
         press(MICROVIEW_ACTIVE, false);
     } else {
-        s->b[0xd] &= 0x7f;
+        s->training.accept &= (uint8_t)~SIM_TRAINING_INACTIVE;
         label(MICROVIEW_ACTIVE, "ON" /* 0x6624b0 */);
         press(MICROVIEW_ACTIVE, true);
     }
@@ -897,7 +899,7 @@ static void training_slide(int x)
     if (v <= lo + 0x32u)
         u = v;
     SimCell *s = cell_sim();
-    s->b[0xd] = (uint8_t)((s->b[0xd] & 0x80) | (u & 0xff));
+    s->training.accept = (uint8_t)((s->training.accept & SIM_TRAINING_INACTIVE) | (u & 0xff));
     int k = accept_knob_x(u & 0xff);
     g_knob_x10 = k + 10;
     g_knob_y = 0xa1;
@@ -914,7 +916,7 @@ static void omnibolge_slide(int x)
         x = 0x2e;
     int prev = select_cell_plane();
     uint8_t v = x - 0x2e < 1 ? 0 : (uint8_t)mul_div_clamp((uint32_t)(x - 0x2e), 0xa4, 100);
-    cell_sim()->b[0xd] = v;
+    cell_sim()->omnibolge.accept = v;
     int k = accept_knob_x(v);
     g_knob_x10 = k + 10;
     g_knob_y = 0xa1;
@@ -962,7 +964,7 @@ static void upgrade_action(void)
     }
     int prev = g_world.plane;
     views_select_plane(g_plane);
-    if (set == 19 && sim_cell_u32(sim_cell(x % GS_MAP_W, y % GS_MAP_H), 1) != 0) {
+    if (set == 19 && sim_cell(x % GS_MAP_W, y % GS_MAP_H)->bank.loan != 0) {
         ask("You can't upgrade this Bank while there's an active loan." /* 0x6624f0 */, "&Fudge!\0" /* 0x6624e4 */);
         views_select_plane(prev);
         return;
@@ -1101,7 +1103,7 @@ static void show_cell(void)
     button_hide(MICROVIEW_LOCK);
     if (set == 0) {
         const SimCell *s = sim_cell(x, y);
-        int ox = s->b[10], oy = s->b[11];
+        int ox = s->part.origin_x, oy = s->part.origin_y;
         if (ox >= GS_MAP_W || oy >= GS_MAP_H)
             return;
         set = cell_tileset(ox, oy);
@@ -1287,8 +1289,8 @@ void microview_target(int plane, int x, int y)
     int prev = views_select_plane(plane);
     if (x >= 0 && y >= 0 && x < GS_MAP_W && y < GS_MAP_H && cell_tileset(x, y) == 0) {
         const SimCell *s = sim_cell(x, y);
-        x = s->b[10];
-        y = s->b[11];
+        x = s->part.origin_x;
+        y = s->part.origin_y;
     }
     g_x = (int8_t)x;
     g_y = (int8_t)y;
@@ -1498,7 +1500,7 @@ static void clicked(WmWindow *c, int id)
         loan_action();
     } else if (id == MICROVIEW_ACTIVE) {
         views_select_plane(g_plane);
-        training_active((cell_sim()->b[0xd] & 0x80) != 0);
+        training_active((cell_sim()->training.accept & SIM_TRAINING_INACTIVE) != 0);
         restore_plane(prev);
     }
     (void)c;

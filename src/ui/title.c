@@ -73,7 +73,7 @@ static struct {
     uint8_t skip;         /* 0x65ebbc */
     unsigned bench;       /* 0x65ebc0 di_video_benchmark */
     WmProc old_proc;      /* 0x65ebc4 */
-    uint8_t *pal;         /* 0x65ebc8 the palette of the current screen */
+    GfxPalEntry *pal;     /* 0x65ebc8 the palette of the current screen */
     uint8_t waiting;      /* 0x65ebcc menu: pump until cleared */
     int quit;             /* 0x65ebd0 */
     uint8_t again;        /* 0x65ebd4 run the sequence again */
@@ -180,13 +180,19 @@ static int fade_units(int16_t *acc, int total, int steps)
 /* 0x42a336 (dir < 0, towards black) / 0x42a467 (dir > 0, from black):
  * one of 32 fade steps of `cur` towards / away from `target`, then the
  * whole main window is blitted to the screen. */
-static void fade_step(int16_t acc[3][256], uint8_t *cur, const uint8_t *target, int dir)
+static uint8_t fade_channel(int16_t *acc, uint8_t cur, uint8_t target, int dir)
 {
-    for (int i = 0; i < 256; i++)
-        for (int c = 0; c < 3; c++) {
-            int n = fade_units(&acc[c][i], target[i * 4 + c], 32);
-            cur[i * 4 + c] = (uint8_t)(cur[i * 4 + c] + (dir < 0 ? -n : n));
-        }
+    int n = fade_units(acc, target, 32);
+    return (uint8_t)(cur + (dir < 0 ? -n : n));
+}
+
+static void fade_step(int16_t acc[3][256], GfxPalEntry *cur, const GfxPalEntry *target, int dir)
+{
+    for (int i = 0; i < 256; i++) {
+        cur[i].r = fade_channel(&acc[0][i], cur[i].r, target[i].r, dir);
+        cur[i].g = fade_channel(&acc[1][i], cur[i].g, target[i].g, dir);
+        cur[i].b = fade_channel(&acc[2][i], cur[i].b, target[i].b, dir);
+    }
     gfx_palette_set(cur, GFX_PAL_FIRST, GFX_PAL_COUNT);
     GfxSurface *s = main_surface();
     gfx_blit(NULL, 0, 0, s->width, s->height, s, 0, 0);
@@ -194,7 +200,7 @@ static void fade_step(int16_t acc[3][256], uint8_t *cur, const uint8_t *target, 
 
 /* The 32-step fade loop of 0x4294f2 / 0x42970c, `ms` long. Stops early
  * when the skip flag is set. */
-static void fade_run(unsigned ms, uint8_t *cur, int dir)
+static void fade_run(unsigned ms, GfxPalEntry *cur, int dir)
 {
     static int16_t acc[3][256];
     memset(acc, 0, sizeof(acc));
@@ -219,7 +225,7 @@ static void fade_run(unsigned ms, uint8_t *cur, int dir)
  * fade (skipped, slow display) just goes black. */
 static void fade_out(unsigned ms)
 {
-    static uint8_t buf[1024];
+    static GfxPalEntry buf[256];
     if (!g.pal) {
         g.skip = 2;
     } else if (g.skip == 0 && !(g.bench & 1)) {
@@ -235,7 +241,7 @@ static void fade_out(unsigned ms)
  * pending single skip first); nothing once everything is skipped. */
 static void fade_in(unsigned ms)
 {
-    static uint8_t buf[1024];
+    static GfxPalEntry buf[256];
     if (g.skip == 2)
         return;
     if (!g.pal) {
@@ -312,13 +318,9 @@ static void next_frame(FlcPlayer *p)
 {
     int r = flc_next_frame(p, &g_target);
     if (r >= 0 && (r & FLC_FRAME_PALETTE)) {
-        uint8_t rgbx[1024];
-        for (int i = 0; i < 256; i++) {
-            rgbx[i * 4] = g_flc_pal[i].r;
-            rgbx[i * 4 + 1] = g_flc_pal[i].g;
-            rgbx[i * 4 + 2] = g_flc_pal[i].b;
-            rgbx[i * 4 + 3] = 0;
-        }
+        GfxPalEntry rgbx[256];
+        for (int i = 0; i < 256; i++)
+            rgbx[i] = (GfxPalEntry){g_flc_pal[i].r, g_flc_pal[i].g, g_flc_pal[i].b, 0};
         gfx_palette_set(rgbx, GFX_PAL_FIRST, GFX_PAL_COUNT);
     }
 }
@@ -891,7 +893,7 @@ static void title_leave(void)
      * pal_load_resource(0x5c5c0c)) */
     size_t len = 0;
     uint8_t *raw = load_resource(RES_GAME_PAL, &len);
-    uint8_t *pal = raw ? gfx_palette_load_resource(raw, len) : NULL;
+    GfxPalEntry *pal = raw ? gfx_palette_load_resource(raw, len) : NULL;
     if (pal)
         gfx_palette_set(pal, GFX_PAL_FIRST, GFX_PAL_COUNT);
     free(pal);

@@ -10,7 +10,7 @@
  * reincarnation; training centres also take these), 14 SOULs headed for a
  * Karma station (tile set 17, reincarnation to the planet) and 15 SOULs
  * headed for a Gate (set 13, on to the other realm). The realm's
- * `unk_7a08[cat]` rows are the ledger of SOULs in transit per category
+ * `ledger[cat]` rows are the ledger of SOULs in transit per category
  * ({total, by planet belief j 0..15}).
  *
  *  1. Arrivals (sim phase 30): SOULs of the dead (planet -> 0x445785, WP1)
@@ -37,8 +37,8 @@
  *     residents), training centres (set 8), Karma stations (17), Gates
  *     (13), Omnibolges/Love Domes (5). Set-9 buildings (Karma portals?)
  *     let it jump to another one. What is left over is lost: up to the
- *     siphons' capacity it waits there (unk_7ef0[], released next year),
- *     the rest is counted lost (unk_809f[], unk_8113, unk_626598 ->
+ *     siphons' capacity it waits there (siphoned_by_cat[], released next
+ *     year), the rest is counted lost (lost_by_cat[], lost, lost_souls_next ->
  *     lost_souls). Every group is freed after its turn, so the roads are
  *     empty after the flow until the next arrivals and departures.
  *

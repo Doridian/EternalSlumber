@@ -128,10 +128,11 @@ static void write_png(const char *name, const GfxSurface *s, int w, int h)
         g_failures++;
         return;
     }
-    uint8_t rgbx[1024], pal[768];
+    GfxPalEntry rgbx[256];
+    uint8_t pal[768];
     gfx_palette_get(rgbx, 0, 256);
     for (int i = 0; i < 256; i++)
-        pal[i * 3] = rgbx[i * 4], pal[i * 3 + 1] = rgbx[i * 4 + 1], pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        pal[i * 3] = rgbx[i].r, pal[i * 3 + 1] = rgbx[i].g, pal[i * 3 + 2] = rgbx[i].b;
     static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
     fwrite(sig, 1, 8, f);
     uint8_t ihdr[13];
@@ -280,7 +281,7 @@ static int count_px(const WmWindow *w, int l, int r, int t, int b, int c, bool e
 
 /* ---- the main view (views_test_gfx.c) and the shell's hooks -------------- */
 
-void vt_gfx_init(const uint8_t *rgbx);
+void vt_gfx_init(const GfxPalEntry *rgbx);
 void vt_gfx_free(void);
 struct MapView *vt_gfx_setup(uint32_t *cells[4], uint8_t *objmap[4], int w, int h);
 void vt_gfx_select_plane(int plane);
@@ -447,24 +448,24 @@ static void test_microview_zone(const char *stem, int plane)
         CHECK(bad == 0);
     }
     SimCell *s = sim_cell(x, y);
-    int kx = (int)mul_div_clamp(s->b[0x10], 0xff, 99) + 0x40;
+    int kx = (int)mul_div_clamp(s->zone.perm_focus, 0xff, 99) + 0x40;
     kx = kx > 0xa2 ? 0xa3 : kx < 0x41 ? 0x40 : kx;
     CHECK(microview_slider_x() == kx + 10);
     snprintf(what, sizeof what, "micro_change_%s", rn);
     png_win(stem, what, mv);
-    /* drag the funding slider: sim +0x10 = (x - 0x4a) * 0xff / 99, +0xf = -that */
-    uint8_t f10 = s->b[0x10], f0f = s->b[0xf], fe = s->b[0xe];
+    /* drag the funding slider: perm_focus = (x - 0x4a) * 0xff / 99, temp_focus = -that */
+    uint8_t f10 = s->zone.perm_focus, f0f = s->zone.temp_focus, fe = s->zone.lock;
     drag_local(mv, 0x60, 0x6a, 0x90, 0x6a);
     uint8_t want = (uint8_t)mul_div_clamp(0x90 - 0x4a, 99, 0xff);
-    CHECK(s->b[0x10] == want && s->b[0xf] == (uint8_t)-want);
+    CHECK(s->zone.perm_focus == want && s->zone.temp_focus == (uint8_t)-want);
     CHECK(microview_slider_x() == 0x90 - 10 + 10);
     CHECK(g_paused == 0);
-    /* the lock toggles sim +0xe bit 7 */
+    /* the lock toggles SIM_ZONE_LOCKED */
     CHECK(click_button(mv, MICROVIEW_LOCK));
-    CHECK((s->b[0xe] & 0x80) != (fe & 0x80));
+    CHECK((s->zone.lock & SIM_ZONE_LOCKED) != (fe & SIM_ZONE_LOCKED));
     CHECK(click_button(mv, MICROVIEW_LOCK));
-    CHECK(s->b[0xe] == fe);
-    s->b[0x10] = f10, s->b[0xf] = f0f;
+    CHECK(s->zone.lock == fe);
+    s->zone.perm_focus = f10, s->zone.temp_focus = f0f;
     microview_refresh();
     CHECK(click_button(mv, MICROVIEW_PICTURE));
 }
@@ -482,26 +483,26 @@ static void test_microview_bank(const char *stem)
     microview_open(x, y);
     CHECK(click_button(mv, MICROVIEW_CHANGE));
     SimCell *s = sim_cell(x, y);
-    if (sim_cell_u32(s, 1) != 0)
+    if (s->bank.loan != 0)
         return; /* a loan running already */
     SimCell keep = *s;
     Bignum pennies = g_state.pennies;
-    uint8_t loans = realm_cur()->unk_80ef;
+    uint8_t loans = realm_cur()->loans;
     uint32_t amount = g_tables.set19[microview_state().index % 4].capacity;
     char name[32];
     png_win(stem, "micro_bank", mv);
     g_answer = 2;
     CHECK(click_button(mv, MICROVIEW_LOAN));
-    CHECK(sim_cell_u32(s, 1) == 0 && bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies));
+    CHECK(s->bank.loan == 0 && bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies));
     g_answer = 1;
     CHECK(click_button(mv, MICROVIEW_LOAN));
     printf("  microview bank (%d,%d): loan of %u taken\n", x, y, amount);
-    CHECK(sim_cell_u32(s, 1) == amount && s->b[5] == 100 && realm_cur()->unk_80ef == loans + 1 && s->b[6] == loans + 1);
+    CHECK(s->bank.loan == amount && s->bank.years_left == 100 && realm_cur()->loans == loans + 1 && s->bank.rate == loans + 1);
     CHECK(bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies) + amount);
     snprintf(name, sizeof name, "micro_loan");
     png_win(stem, name, mv);
     CHECK(click_button(mv, MICROVIEW_LOAN)); /* repay */
-    CHECK(sim_cell_u32(s, 1) == 0 && realm_cur()->unk_80ef == loans);
+    CHECK(s->bank.loan == 0 && realm_cur()->loans == loans);
     CHECK(bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies));
     *s = keep;
     g_state.pennies = pennies;
@@ -526,21 +527,21 @@ static void test_microview_training(const char *stem)
     microview_open(x, y);
     CHECK(click_button(mv, MICROVIEW_CHANGE));
     SimCell *s = sim_cell(x, y);
-    uint8_t keep = s->b[0xd];
+    uint8_t keep = s->training.accept;
     unsigned index = microview_state().index;
     uint8_t lo = (uint8_t)((index & 0xfe) * -10 + 0x32);
     png_win(stem, "micro_training", mv);
     /* the slider far right: lo + 50 % */
     drag_local(mv, 0x80, 0xaa, 0xd8, 0xaa);
-    CHECK((s->b[0xd] & 0x7f) == (unsigned)(lo + 0x32 > 0x7f ? (lo + 0x32) & 0x7f : lo + 0x32));
-    CHECK((s->b[0xd] & 0x80) == (keep & 0x80));
+    CHECK((s->training.accept & 0x7f) == (unsigned)(lo + 0x32 > 0x7f ? (lo + 0x32) & 0x7f : lo + 0x32));
+    CHECK((s->training.accept & SIM_TRAINING_INACTIVE) == (keep & SIM_TRAINING_INACTIVE));
     /* the switch */
     CHECK(click_button(mv, MICROVIEW_ACTIVE));
-    CHECK((s->b[0xd] & 0x80) != (keep & 0x80));
+    CHECK((s->training.accept & SIM_TRAINING_INACTIVE) != (keep & SIM_TRAINING_INACTIVE));
     CHECK(click_button(mv, MICROVIEW_ACTIVE));
     printf("  microview training centre (%d,%d): accepting %u..%u%%, slider to %u\n", x, y, lo, lo + 50,
-           s->b[0xd] & 0x7f);
-    s->b[0xd] = keep;
+           s->training.accept & 0x7f);
+    s->training.accept = keep;
     CHECK(click_button(mv, MICROVIEW_PICTURE));
 }
 
@@ -571,14 +572,14 @@ static void test_macro(const char *stem)
     }
     CHECK(click_button(w, MACRO_HELL_KIND + kind));
     CHECK(macro_settings().kinds == 1u << kind);
-    CHECK(macro_cost() == (uint32_t)n * g_state.unk_630430);
+    CHECK(macro_cost() == (uint32_t)n * g_state.soul_rate);
     /* the focus slider: left-drag the knob to x 0x60 */
     drag_local(w, 0xa0, 0x20, 0x60, 0x20);
     CHECK(macro_settings().focus == macro_slider_focus(0x60));
     CHECK(click_button(w, MACRO_LOCK));
     CHECK(macro_settings().lock);
     uint32_t cost = macro_cost();
-    CHECK(cost == (uint32_t)n * (g_state.unk_630430 + 1));
+    CHECK(cost == (uint32_t)n * (g_state.soul_rate + 1));
     png_win(stem, "macro", w);
     /* implement: every such building gets the focus and the lock */
     size_t len0 = 0;
@@ -602,8 +603,10 @@ static void test_macro(const char *stem)
             cell_tileset(x, y) == 14 && (cell_index(x, y) / 13 > 7 ? 7u : cell_index(x, y) / 13) == (unsigned)kind;
         if (hit) {
             changed++;
-            bad += s->b[0x10] != focus || s->b[0xf] != (uint8_t)~focus || s->b[0xe] != (o->b[0xe] | 0x80);
-            s->b[0x10] = o->b[0x10], s->b[0xf] = o->b[0xf], s->b[0xe] = o->b[0xe];
+            bad += s->zone.perm_focus != focus || s->zone.temp_focus != (uint8_t)~focus ||
+                   s->zone.lock != (o->zone.lock | SIM_ZONE_LOCKED);
+            s->zone.perm_focus = o->zone.perm_focus, s->zone.temp_focus = o->zone.temp_focus;
+            s->zone.lock = o->zone.lock;
         }
     }
     CHECK(bad == 0 && changed == n);
@@ -629,25 +632,25 @@ static void test_soulview(const char *stem)
         return;
     soulview_open();
     CHECK(wm_is_visible(w));
-    Block26 keep = g_state.block_4f33f8;
-    g_state.block_4f33f8.selected = 0;
+    SoulTrackers keep = g_state.trackers;
+    g_state.trackers.selected = 0;
     soultrack_remove(soultrack_rec(0));
     size_t len0 = 0;
     uint8_t *before = save_bytes(&len0);
     select_plane(GS_PLANE_HELL);
     CHECK(soulview_track_cell(x, y));
-    const Rec26 *t = soultrack_rec(0);
-    CHECK(t->unk_00[0] == TRACK_RESIDENT && t->unk_00[1] == 1 && t->unk_10 == GS_PLANE_HELL && t->unk_00[4] == x &&
-          t->unk_00[5] == y && t->unk_08 != 0);
+    const SoulTracker *t = soultrack_rec(0);
+    CHECK(t->state == TRACK_RESIDENT && t->tracking == 1 && t->plane == GS_PLANE_HELL && t->origin_x == x &&
+          t->origin_y == y && t->seed != 0);
     char name[SOULVIEW_NAME_LEN], title[128];
-    soulview_soul_name(t->unk_08, name);
+    soulview_soul_name(t->seed, name);
     snprintf(title, sizeof title, "Soulview - %s  (#1)", name);
     CHECK(strcmp(wm_get_title(w), title) == 0);
     int face = count_px(w, SOULVIEW_PIC_LEFT, SOULVIEW_PIC_RIGHT, SOULVIEW_PIC_TOP, SOULVIEW_PIC_BOTTOM, 0x13, false);
     int status = count_px(w, SOULVIEW_STATUS_LEFT, SOULVIEW_STATUS_RIGHT, SOULVIEW_STATUS_TOP, SOULVIEW_STATUS_BOTTOM,
                           0x1a, true);
-    printf("  soulview: following %s at (%d,%d), belief %u, %s, face %d px, status %d px\n", name, x, y, t->unk_12,
-           t->unk_0c ? "temporary" : "permanent", face, status);
+    printf("  soulview: following %s at (%d,%d), belief %u, %s, face %d px, status %d px\n", name, x, y, t->belief,
+           t->temporary ? "temporary" : "permanent", face, status);
     CHECK(face > 1000 && status > 50);
     png_win(stem, "soul_picture", w);
     /* the story */
@@ -668,13 +671,13 @@ static void test_soulview(const char *stem)
     CHECK(soulview_state().selected == 0);
     /* tracking off and on, centring */
     CHECK(click_button(w, SOULVIEW_TRACK));
-    CHECK(soultrack_rec(0)->unk_00[1] == 0);
+    CHECK(soultrack_rec(0)->tracking == 0);
     CHECK(click_button(w, SOULVIEW_TRACK));
-    CHECK(soultrack_rec(0)->unk_00[1] == 1);
+    CHECK(soultrack_rec(0)->tracking == 1);
     int c0 = g_center_calls;
     CHECK(click_button(w, SOULVIEW_CENTER));
-    CHECK(g_center_calls == c0 + 1 && g_center_plane == GS_PLANE_HELL && g_center_x == t->unk_00[6] &&
-          g_center_y == t->unk_00[7]);
+    CHECK(g_center_calls == c0 + 1 && g_center_plane == GS_PLANE_HELL && g_center_x == t->walker_x &&
+          g_center_y == t->walker_y);
     /* right-click help */
     int h0 = g_help_calls;
     WmWindow *b = ctl_find_by_id(w->children, SOULVIEW_NEXT);
@@ -686,7 +689,7 @@ static void test_soulview(const char *stem)
     soulview_refresh();
     CHECK(same_as(before, len0));
     free(before);
-    g_state.block_4f33f8 = keep;
+    g_state.trackers = keep;
     soulview_refresh();
 }
 
@@ -723,14 +726,15 @@ static void run_save(const char *path)
      * balanced / placed buildings in realm +0x8105 / +0x8109 as a side
      * effect, in the original too: undone below */
     PlaneStats *rh = &g_state.plane[1].stats, *rv = &g_state.plane[3].stats;
-    uint16_t c0[2][3] = {{rh->unk_8105, rh->unk_8107, rh->unk_8109}, {rv->unk_8105, rv->unk_8107, rv->unk_8109}};
+    uint16_t c0[2][3] = {{rh->unhappy_mix, rh->unhappy_vibes, rh->unhappy_neighbours},
+                         {rv->unhappy_mix, rv->unhappy_vibes, rv->unhappy_neighbours}};
 #define UNDO_COUNTS()                                                                                                  \
-    (rh->unk_8105 = c0[0][0], rh->unk_8107 = c0[0][1], rh->unk_8109 = c0[0][2], rv->unk_8105 = c0[1][0],               \
-     rv->unk_8107 = c0[1][1], rv->unk_8109 = c0[1][2])
+    (rh->unhappy_mix = c0[0][0], rh->unhappy_vibes = c0[0][1], rh->unhappy_neighbours = c0[0][2],                      \
+     rv->unhappy_mix = c0[1][0], rv->unhappy_vibes = c0[1][1], rv->unhappy_neighbours = c0[1][2])
     test_microview_zone(stem, GS_PLANE_HEAVEN);
     test_microview_zone(stem, GS_PLANE_HELL);
-    printf("  (realm +0x8105 / +0x8109 counted %d, %d / %d, %d)\n", rv->unk_8105 - c0[1][0], rv->unk_8109 - c0[1][2],
-           rh->unk_8105 - c0[0][0], rh->unk_8109 - c0[0][2]);
+    printf("  (realm +0x8105 / +0x8109 counted %d, %d / %d, %d)\n", rv->unhappy_mix - c0[1][0],
+           rv->unhappy_neighbours - c0[1][2], rh->unhappy_mix - c0[0][0], rh->unhappy_neighbours - c0[0][2]);
     UNDO_COUNTS();
     CHECK(same_as(before, len0));
     test_microview_bank(stem);
@@ -778,7 +782,7 @@ int main(int argc, char **argv)
     gfx_font_load(501);
     size_t plen = 0;
     uint8_t *raw = read_resource(33, &plen);
-    uint8_t *rgbx = raw ? gfx_palette_load_resource(raw, plen) : NULL;
+    GfxPalEntry *rgbx = raw ? gfx_palette_load_resource(raw, plen) : NULL;
     free(raw);
     CHECK(rgbx != NULL);
     if (!rgbx)

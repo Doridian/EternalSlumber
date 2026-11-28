@@ -43,9 +43,12 @@ walks its 100 x 100 grids **column-major** (x outer, y inner):
 u32 cell          map cell (docs/map.md): bit 7 cleared on load, bit 4 on save
 u8  objmap        object map byte
 planes 1, 3 only:
-  u8 kind         simulation cell byte 0
+  u8 flags        simulation cell byte 0
   payload         by the cell's tile set (cell >> 27), into the 18-byte sim cell
 ```
+
+The payload is the cell's fields in record order; `SimCell` in state.h has
+a struct per set naming them (savegame.c `sim_cell_fields` reads them).
 
 | Set | Payload fields (offset:size in the 18-byte sim cell) |
 |---|---|

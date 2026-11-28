@@ -99,12 +99,12 @@ static void free_buf(ImuseBufInfo *b)
 int snd_alloc_buffers(const AlConfig *cfg)
 {
     memset(g_slots, 0, sizeof(g_slots));
-    g_music_buf.size = cfg->music_stream[0];
-    g_music_buf.critical_size = cfg->music_stream[1];
-    g_music_buf.load_size = cfg->music_stream[2];
-    g_voice_buf.size = cfg->voice_stream[0];
-    g_voice_buf.critical_size = cfg->voice_stream[1];
-    g_voice_buf.load_size = cfg->voice_stream[2];
+    g_music_buf.size = cfg->music_stream.size;
+    g_music_buf.critical_size = cfg->music_stream.critical;
+    g_music_buf.load_size = cfg->music_stream.load;
+    g_voice_buf.size = cfg->voice_stream.size;
+    g_voice_buf.critical_size = cfg->voice_stream.critical;
+    g_voice_buf.load_size = cfg->voice_stream.load;
     g_music_buf.buf = malloc(g_music_buf.size > 0 ? (size_t)g_music_buf.size : 1);
     g_voice_buf.buf = malloc(g_voice_buf.size > 0 ? (size_t)g_voice_buf.size : 1);
     if (!g_music_buf.buf || !g_voice_buf.buf) {

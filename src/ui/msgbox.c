@@ -17,10 +17,14 @@
 #include "ui/controls.h"
 #include "ui/controls_int.h"
 
-#define MB_COUNT 0x00
-#define MB_KEY(i) (0x04 + (i) * 4)
-#define MB_BUTTON(i) (0x14 + (i) * 4)
-#define MB_FOCUS 0x24
+/* The dialog's extra data (0x28 bytes in the original). */
+typedef struct MsgBoxData {
+    intptr_t count;      /* +0x00 buttons in use */
+    uint8_t key[4];      /* +0x04 each button's '&' key, upper case (a dword each) */
+    WmWindow *button[4]; /* +0x14 */
+    unsigned focus;      /* +0x24 the button with the focus frame */
+} MsgBoxData;
+
 #define MB_FONT 500
 #define MB_ID0 1000
 
@@ -37,6 +41,12 @@ WmWindow *ctl_msgbox_window(void) { return ctl_msgbox_dlg; }
 WmWindow *ctl_msgbox_button(int i) { return i >= 0 && i < 4 ? g_btn[i] : NULL; }
 int ctl_msgbox_result(void) { return ctl_msgbox_res; }
 
+static MsgBoxData *mb_data(const WmWindow *dlg) { return (MsgBoxData *)wm_extra(dlg, sizeof(MsgBoxData)); }
+
+/* Button i of the dialog; NULL for one out of range (the original's
+ * wm_get_data returned 0 past the block). */
+static WmWindow *mb_button(const MsgBoxData *mb, unsigned i) { return mb && i < 4 ? mb->button[i] : NULL; }
+
 /* 0x4c0d2e */
 bool ctl_msgbox_init(void)
 {
@@ -47,7 +57,8 @@ bool ctl_msgbox_init(void)
             return false;
     if (!ctl_msgbox_dlg) {
         GfxRect r = {0, 0x1c1, 0, 0x10d};
-        ctl_msgbox_dlg = wm_create_window(NULL, &r, ctl_msgbox_proc, WM_F_TOPMOST | WM_F_HITCHILDREN, 0x28);
+        ctl_msgbox_dlg = wm_create_window(NULL, &r, ctl_msgbox_proc, WM_F_TOPMOST | WM_F_HITCHILDREN,
+                                        sizeof(MsgBoxData));
         if (!ctl_msgbox_dlg)
             return false;
     }
@@ -136,8 +147,8 @@ bool ctl_msgbox_open(int x, int y, const char *title, const char *text, const ch
         gfx_font_select(g_prev_font);
         return false;
     }
-    for (int i = 0; i < 10; i++)
-        wm_set_data(dlg, (uint32_t)i * 4, 0);
+    MsgBoxData *mb = mb_data(dlg);
+    *mb = (MsgBoxData){0};
 
     /* the background: the bitmap's quarters in the corners, stretched by
      * repeating a 10 px strip from its middle */
@@ -182,17 +193,17 @@ bool ctl_msgbox_open(int x, int y, const char *title, const char *text, const ch
         label[sizeof label - 1] = 0;
         const char *amp = strchr(p, '&');
         if (amp)
-            wm_set_data(dlg, MB_KEY(i), toupper((unsigned char)amp[1]));
+            mb->key[i] = (uint8_t)toupper((unsigned char)amp[1]);
         ctl_button_set_label(g_btn[i], label, MB_FONT, 0x1a, true);
-        wm_set_data(dlg, MB_BUTTON(i), (intptr_t)g_btn[i]);
+        mb->button[i] = g_btn[i];
         if (i == 0) {
             ctl_button_set_focus(g_btn[0], true);
-            wm_set_data(dlg, MB_FOCUS, 0);
+            mb->focus = 0;
         }
         p = strchr(p, 0) + 1;
         bx += (bw >> 1) + 10;
     }
-    wm_set_data(dlg, MB_COUNT, n);
+    mb->count = n;
 
     if (ctl_pause_flag)
         *ctl_pause_flag = 1;
@@ -248,8 +259,11 @@ int ctl_message_box(int x, int y, const char *title, const char *text, const cha
 /* 0x4c0f99: moves the focus frame to the next (or previous) button */
 static void cycle_focus(WmWindow *dlg, bool forward)
 {
-    unsigned cur = (unsigned)wm_get_data(dlg, MB_FOCUS), n = (unsigned)wm_get_data(dlg, MB_COUNT);
-    ctl_button_set_focus((WmWindow *)wm_get_data(dlg, MB_BUTTON(cur)), false);
+    MsgBoxData *mb = mb_data(dlg);
+    if (!mb)
+        return;
+    unsigned cur = mb->focus, n = (unsigned)mb->count;
+    ctl_button_set_focus(mb_button(mb, cur), false);
     unsigned next;
     if (!forward) {
         next = cur - 1;
@@ -260,8 +274,8 @@ static void cycle_focus(WmWindow *dlg, bool forward)
         if (next >= n)
             next = 0;
     }
-    ctl_button_set_focus((WmWindow *)wm_get_data(dlg, MB_BUTTON(next)), true);
-    wm_set_data(dlg, MB_FOCUS, next);
+    ctl_button_set_focus(mb_button(mb, next), true);
+    mb->focus = next;
 }
 
 static void key_press(WmWindow *b)
@@ -293,13 +307,14 @@ intptr_t ctl_msgbox_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
     case WM_MSG_CTL_PRESS: {
         WmWindow *dlg = w->parent;
         int idx = (int)ctl_get_id(w) - MB_ID0;
-        int cur = (int)wm_get_data(dlg, MB_FOCUS);
+        MsgBoxData *mb = mb_data(dlg);
+        int cur = mb ? (int)mb->focus : 0;
         /* the original compares 1000 - id with the focus and doesn't
          * update it; the port moves the focus to the pressed button */
-        if (idx != cur) {
-            ctl_button_set_focus((WmWindow *)wm_get_data(dlg, MB_BUTTON(cur)), false);
+        if (mb && idx != cur) {
+            ctl_button_set_focus(mb_button(mb, (unsigned)cur), false);
             ctl_button_set_focus(w, true);
-            wm_set_data(dlg, MB_FOCUS, idx);
+            mb->focus = (unsigned)idx;
         }
         break;
     }
@@ -307,20 +322,23 @@ intptr_t ctl_msgbox_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         ctl_msgbox_res = (int)ctl_get_id(w) - MB_ID0 + 1;
         break;
     case WM_MSG_KEYDOWN: {
-        unsigned n = (unsigned)wm_get_data(w, MB_COUNT);
+        MsgBoxData *mb = mb_data(w);
+        if (!mb)
+            break;
+        unsigned n = (unsigned)mb->count;
         if (a == 0xd) {
-            key_press((WmWindow *)wm_get_data(w, MB_BUTTON(wm_get_data(w, MB_FOCUS))));
+            key_press(mb_button(mb, mb->focus));
         } else if (a == 0x1b || a == 0x70) {
             if (g_cancel < n)
-                key_press((WmWindow *)wm_get_data(w, MB_BUTTON(g_cancel)));
+                key_press(mb_button(mb, g_cancel));
         } else {
-            for (unsigned i = 0; i < n; i++) {
-                uint8_t k = (uint8_t)wm_get_data(w, MB_KEY(i));
+            for (unsigned i = 0; i < n && i < 4; i++) {
+                uint8_t k = mb->key[i];
                 if (k && k == (uint8_t)b) {
-                    WmWindow *btn = (WmWindow *)wm_get_data(w, MB_BUTTON(i));
-                    ctl_button_set_focus((WmWindow *)wm_get_data(w, MB_BUTTON(wm_get_data(w, MB_FOCUS))), false);
+                    WmWindow *btn = mb_button(mb, i);
+                    ctl_button_set_focus(mb_button(mb, mb->focus), false);
                     ctl_button_set_focus(btn, true);
-                    wm_set_data(w, MB_FOCUS, i);
+                    mb->focus = i;
                     key_press(btn);
                     break;
                 }
@@ -329,14 +347,17 @@ intptr_t ctl_msgbox_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         break;
     }
     case WM_MSG_KEYUP: {
-        unsigned n = (unsigned)wm_get_data(w, MB_COUNT);
+        MsgBoxData *mb = mb_data(w);
+        if (!mb)
+            break;
+        unsigned n = (unsigned)mb->count;
         switch (a) {
         case 9: /* tab, shift-tab */
             cycle_focus(w, !wm_shift_down());
             break;
         case 0xd: {
-            unsigned cur = (unsigned)wm_get_data(w, MB_FOCUS);
-            WmWindow *btn = (WmWindow *)wm_get_data(w, MB_BUTTON(cur));
+            unsigned cur = mb->focus;
+            WmWindow *btn = mb_button(mb, cur);
             if (btn && g_pressed == btn)
                 key_release(w, btn, cur, 0);
             break;
@@ -344,7 +365,7 @@ intptr_t ctl_msgbox_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         case 0x1b:
         case 0x70:
             if (g_cancel < n) {
-                WmWindow *btn = (WmWindow *)wm_get_data(w, MB_BUTTON(g_cancel));
+                WmWindow *btn = mb_button(mb, g_cancel);
                 if (btn && g_pressed == btn)
                     key_release(w, btn, g_cancel, 0);
             }
@@ -356,10 +377,10 @@ intptr_t ctl_msgbox_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
             cycle_focus(w, true);
             break;
         default:
-            for (unsigned i = 0; i < n; i++) {
-                uint8_t k = (uint8_t)wm_get_data(w, MB_KEY(i));
+            for (unsigned i = 0; i < n && i < 4; i++) {
+                uint8_t k = mb->key[i];
                 if (k && k == (uint8_t)b) {
-                    WmWindow *btn = (WmWindow *)wm_get_data(w, MB_BUTTON(i));
+                    WmWindow *btn = mb_button(mb, i);
                     if (btn == g_pressed)
                         key_release(w, btn, i, 1);
                     break;

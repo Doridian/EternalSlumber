@@ -52,10 +52,14 @@ extern GameState g_state;
 typedef struct RealmTileInfo {
     uint32_t cost;      /* +0x00: reset to base_cost */
     uint32_t base_cost; /* +0x04 */
-    uint32_t unk_08;    /* +0x08: zones (i % 13 * 5 + 5) * 25, specials (i - 0x5b) * 250 + 250 */
-    uint8_t unk_0c[6];  /* +0x0c */
+    /* +0x08: jobs (structure_upkeep, economy.c): zones (i % 13 * 5 + 5) * 25, specials
+     * (i - 0x5b) * 250 + 250 */
+    uint32_t jobs;
+    uint8_t unk_0c[6];  /* +0x0c..+0x11: never read or written by ALIFE.EXE */
     uint8_t zone_kind;  /* +0x12: i / 13 for zones (sin/virtue 0..6), 7 for specials */
-    int8_t unk_13;      /* +0x13: per-type signed weight (negated in Hell for zones) */
+    /* +0x13: the vibes the building puts out around it (realm_influence;
+     * microview "Putting out ... vibes"), negated in Hell for zones */
+    int8_t vibes;
 } RealmTileInfo;
 
 typedef struct World {
@@ -187,19 +191,11 @@ int tile_index_footprint(unsigned index);
 
 /* ---- Simulation cells of the current realm --------------------------------
  *
- * 18-byte records, a union keyed by the map cell's tile set (docs/formats/
- * alsv.md lists which bytes each set uses). Known fields:
- *   all sets      +0      kind byte
- *   0 (parts), 14/15 (zones and buildings):
- *                 +1 low nibble  zone kind 0..6 (7 = none/mixed)
- *                 +2 u32  permanent SOULs, +6 u32 temporary SOULs; their sum
- *                         over all set 0/14/15 cells is the realm population
- *                         (PlaneStats.population, tests/world_test)
- *   0             +0xa/+0xb origin x/y of the building
- *   12 (roads)    +1 u32  soul group index in the high 16 bits
- *   5             +5 u32 (+9 u32 in Hell): drained 1/20 per scan into the
- *                         realm's souls pool (0x4606cf)
- *   any           +0xe bit 7: a flag (0x441aa4)
+ * SimCell (game/state.h): 18-byte records, a union keyed by the map cell's
+ * tile set. The parts of a building (set 0) share the zone fields of the
+ * origin's SimCellZone layout (kind, perm, temp), so the accessors below
+ * work on set 0, 14 and 15 cells alike; their perm + temp over all those
+ * cells is the realm population (PlaneStats.population, tests/world_test).
  */
 
 static inline SimCell *sim_cell(int x, int y)
@@ -208,22 +204,22 @@ static inline SimCell *sim_cell(int x, int y)
     return &g_world.sim[y * GS_MAP_W + x];
 }
 /* 0x43085d sim_cell_zone_kind */
-static inline unsigned sim_zone_kind(int x, int y) { return sim_cell(x, y)->b[1] & 0x0f; }
+static inline unsigned sim_zone_kind(int x, int y) { return SIM_ZONE_KIND(sim_cell(x, y)->zone.kind_happiness); }
 /* 0x43089b sim_cell_set_zone_kind (ORs kind into the cleared nibble) */
 static inline void sim_set_zone_kind(int x, int y, unsigned kind)
 {
     SimCell *c = sim_cell(x, y);
-    c->b[1] = (uint8_t)((c->b[1] & 0xf0) | kind);
+    c->zone.kind_happiness = (uint8_t)((c->zone.kind_happiness & 0xf0) | kind);
 }
 /* 0x431b40 sim_cell_perm (both of the original's branches read the cell
  * itself) */
-static inline uint32_t sim_perm(int x, int y) { return sim_cell_u32(sim_cell(x, y), 2); }
+static inline uint32_t sim_perm(int x, int y) { return sim_cell(x, y)->zone.perm; }
 /* 0x431bd6 sim_cell_temp */
-static inline uint32_t sim_temp(int x, int y) { return sim_cell_u32(sim_cell(x, y), 6); }
+static inline uint32_t sim_temp(int x, int y) { return sim_cell(x, y)->zone.temp; }
 /* 0x431c6c sim_cell_pop */
 static inline uint32_t sim_pop(int x, int y) { return sim_temp(x, y) + sim_perm(x, y); }
-/* 0x441aa4 sim_cell_test_flag_e7 */
-static inline unsigned sim_test_flag_e7(int x, int y) { return sim_cell(x, y)->b[0xe] >> 7; }
+/* 0x441aa4 sim_cell_test_flag_e7: the zone's lock (SIM_ZONE_LOCKED) */
+static inline unsigned sim_test_flag_e7(int x, int y) { return sim_cell(x, y)->zone.lock >> 7; }
 
 /* 0x458490: the soul group of a road cell, 0 if none or out of the map. A
  * stale index (group count 0) is cleared on the way. */

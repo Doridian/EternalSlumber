@@ -350,7 +350,7 @@ static int snd_initialize(void)
      * "voice buffer"). */
     if (snd_alloc_buffers(&g_config) != 0)
         error_box("HILEVEL ERROR SoIntialize", true, "Unable to allocate stream buffers (%d, %d bytes)",
-                  (int)g_config.music_stream[0], (int)g_config.voice_stream[0]);
+                  (int)g_config.music_stream.size, (int)g_config.voice_stream.size);
     rc_hook_compbun();
     vh_initialize();
     compbun_init(1, 0);

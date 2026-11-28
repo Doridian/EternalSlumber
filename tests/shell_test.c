@@ -111,10 +111,11 @@ static void write_png(const char *name, const GfxSurface *s)
         g_failures++;
         return;
     }
-    uint8_t rgbx[1024], pal[768];
+    GfxPalEntry rgbx[256];
+    uint8_t pal[768];
     gfx_palette_get(rgbx, 0, 256);
     for (int i = 0; i < 256; i++)
-        pal[i * 3] = rgbx[i * 4], pal[i * 3 + 1] = rgbx[i * 4 + 1], pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        pal[i * 3] = rgbx[i].r, pal[i * 3 + 1] = rgbx[i].g, pal[i * 3 + 2] = rgbx[i].b;
     static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
     fwrite(sig, 1, 8, f);
     int w = s->width, h = s->height;
@@ -353,7 +354,7 @@ static void click_child(WmWindow *w, int id)
 static void click_slider(WmWindow *w, int id)
 {
     WmWindow *c = w ? ctl_find_by_id(w->children, id) : NULL;
-    while (c && wm_get_data(c, CTL_SCROLL_KIND) != CTL_SCROLL_TRACK)
+    while (c && !(ctl_scroll(c) && ctl_scroll(c)->kind == CTL_SCROLL_TRACK))
         c = c->parent;
     CHECK(c != NULL);
     if (!c)
@@ -370,7 +371,7 @@ static void click_slider(WmWindow *w, int id)
 static int slider_pos(WmWindow *w, int id)
 {
     WmWindow *c = w ? ctl_find_by_id(w->children, id) : NULL;
-    while (c && wm_get_data(c, CTL_SCROLL_KIND) != CTL_SCROLL_TRACK)
+    while (c && !(ctl_scroll(c) && ctl_scroll(c)->kind == CTL_SCROLL_TRACK))
         c = c->parent;
     return c ? ctl_scroll_get_pos(c) : -1;
 }

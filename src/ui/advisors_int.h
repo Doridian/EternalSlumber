@@ -12,7 +12,7 @@
 #include "gfx/surface.h"
 
 /* Issue codes: lower is more urgent. The realms keep their five most
- * urgent ones (PlaneStats.unk_808b); ADV_NONE marks an empty entry. */
+ * urgent ones (PlaneStats.advice); ADV_NONE marks an empty entry. */
 #define ADV_NONE 0xdc
 #define ADV_ISSUES 5
 

@@ -97,6 +97,6 @@ void soulview_soul_name(uint32_t seed, char *out);
 /* 0x47adea / 0x47af6f: the tracker's life story into out (NUL-terminated,
  * truncated to size). Reads the selected plane's sim cells for temporary
  * trackers, as the original. Returns its length. No RNG. */
-size_t soulview_describe(const Rec26 *t, char *out, size_t size);
+size_t soulview_describe(const SoulTracker *t, char *out, size_t size);
 
 #endif

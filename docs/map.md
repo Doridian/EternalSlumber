@@ -84,8 +84,8 @@ with the object's set mask, the ones in front with all sets).
 
 The planes are saved column by column (x outer, y inner): each cell's u32
 (bit 7 cleared on load, bit 4 on save) and object map byte, then on Hell and
-Heaven the simulation cell (kind byte plus a payload chosen by the cell's
-tile set) and the realm's statistics record. The whole format is in
+Heaven the simulation cell (flags byte plus the fields of the cell's tile
+set) and the realm's statistics record. The whole format is in
 [formats/alsv.md](formats/alsv.md); `src/game/savegame.c` loads it and
 `tests/map_render` renders the planes of each sample save through it.
 

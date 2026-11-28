@@ -99,7 +99,7 @@ int akos_talk_open(int n, WmWindow *win, int costume, uint8_t scale_x, uint8_t s
     t->last_time = plat_ticks_ms();
     t->marker = -1;
     akos_set_costume(n, costume);
-    uint8_t rgbx[256 * 4];
+    GfxPalEntry rgbx[256];
     gfx_palette_get(rgbx, 0, 256); /* di_get_palette into 0x54ed40 */
     akos_build_remap(n, rgbx, 0xff, 0xff, 0xff);
     akos_reset(costume); /* quirk: actor = costume slot (0x4d2ad1) */

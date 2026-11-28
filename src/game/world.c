@@ -69,8 +69,8 @@ void world_apply_loaded(GameState *gs)
     /* save_load_plane (0x48a83a) clamps this byte while reading; savegame.c
      * keeps the file value so files round-trip. */
     for (int pl = GS_PLANE_HELL; pl <= GS_PLANE_HEAVEN; pl += 2)
-        if (g_state.plane[pl].stats.unk_80ef > 100)
-            g_state.plane[pl].stats.unk_80ef = 0;
+        if (g_state.plane[pl].stats.loans > 100)
+            g_state.plane[pl].stats.loans = 0;
     /* End of save_load_game 0x48f837: selects planes 2, 3, 1 and between
      * them runs 0x4506b6(0x19/0x18/0x17, 1) unless the view shows zone
      * detail, and 0x452267(1) after Heaven and Hell (game/newworld.c). */
@@ -156,7 +156,7 @@ unsigned soul_group_get(int x, int y)
     uint8_t bx = (uint8_t)x, by = (uint8_t)y; /* the original takes bytes */
     if (bx >= GS_MAP_W || by >= GS_MAP_H)
         return 0;
-    unsigned g = sim_cell_u32(sim_cell(bx, by), 1) >> 16;
+    unsigned g = sim_cell(bx, by)->road.group;
     /* An index past the table reads beyond soul_groups in the original;
      * treat it like a free group. */
     if (g >= GS_SOUL_GROUPS || g_state.soul_groups[g].count == 0) {
@@ -166,10 +166,9 @@ unsigned soul_group_get(int x, int y)
     return g;
 }
 
-/* 0x45852f soul_group_set */
+/* 0x45852f soul_group_set (the original ORs group << 16 into the u32 at
+ * +0x01; groups are < 0x2000) */
 void soul_group_set(int x, int y, unsigned group)
 {
-    SimCell *c = sim_cell((uint8_t)x, (uint8_t)y);
-    uint32_t v = sim_cell_u32(c, 1);
-    sim_cell_set_u32(c, 1, (v & 0xffffu) | (uint32_t)group << 16);
+    sim_cell((uint8_t)x, (uint8_t)y)->road.group = (uint16_t)group;
 }

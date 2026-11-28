@@ -54,7 +54,7 @@ tools/emu/check_state_h.py [-v]     # state.h's address comments, ~5 s
   the port changes that field alone and saves. The changed file bytes are
   looked up in the traced original loader, and the resulting address is
   checked against the one state.h claims (`unk_XXXXXX`, a `0x...` comment,
-  or record base + `+0x..` offset). Currently all 621 claimed fields match.
+  or record base + `+0x..` offset). Currently all 673 claimed fields match.
 
 ## Writing a differential test (package agents)
 
@@ -101,7 +101,7 @@ for save in SAVES:
   table), or put them in `bridge.state_regions`.
   `h.uncompared_writes()` shows what the original changed outside the
   compared set.
-- `h.diff(ignore=['plane[1].stats.unk_80f8', 'objects['])` skips known
+- `h.diff(ignore=['plane[1].stats.avg_quotient', 'objects['])` skips known
   differences (exact names, or prefixes ending in `.` or `[`).
 
 ## Pieces

@@ -60,25 +60,22 @@ void tables_init_defaults(void)
     spec(t->set30, 1, 1, 1000000, 15000, 120000, 3);
     spec(t->set30, 2, 1, 100000000, 300000, 4800000, 4);
 
-    static const uint8_t zl[13][2] = {{0, 0},       {0, 6},       {7, 9},       {10, 12},     {13, 15},
+    static const LevelRange zl[13] = {{0, 0},       {0, 6},       {7, 9},       {10, 12},     {13, 15},
                                       {0, 8},       {9, 0x13},    {0x14, 0x1b}, {0x1c, 0x20}, {0x21, 0x29},
                                       {0x2a, 0x32}, {0x33, 0x3c}, {0x5c, 0x87}};
-    static const uint8_t sl[21][2] = {{0, 0},       {0, 6},       {7, 9},       {10, 12},     {13, 15},
+    static const LevelRange sl[21] = {{0, 0},       {0, 6},       {7, 9},       {10, 12},     {13, 15},
                                       {0, 3},       {4, 8},       {9, 0xe},     {0xf, 0x13},  {0x14, 0x17},
                                       {0x18, 0x1b}, {0x1c, 0x20}, {0x21, 0x25}, {0x26, 0x29}, {0x2a, 0x2e},
                                       {0x2f, 0x34}, {0x35, 0x38}, {0x39, 0x3c}, {0x54, 0x68}, {0x69, 0x87},
                                       {0xb8, 0xf0}};
-    for (int i = 0; i < 13; i++)
-        t->zone_levels[i].lo = zl[i][0], t->zone_levels[i].hi = zl[i][1];
-    for (int i = 0; i < 21; i++)
-        t->special_levels[i].lo = sl[i][0], t->special_levels[i].hi = sl[i][1];
+    memcpy(t->zone_levels, zl, sizeof zl);
+    memcpy(t->special_levels, sl, sizeof sl);
 
-    static const uint32_t sr[6][3] = {{0, 0x1a, 0x1a},
-                                      {5000000, 0x37e, 0x180},
-                                      {75000000, 0x400, 0x80},
-                                      {200000000, 0x680, 0x140},
-                                      {500000000, 0xa00, 0x400},
-                                      {1000000000, 0xa00, 0xa00}};
-    for (int i = 0; i < 6; i++)
-        t->soul_rate[i].souls = sr[i][0], t->soul_rate[i].rate_hi = sr[i][1], t->soul_rate[i].rate_lo = sr[i][2];
+    static const SoulRatePoint sr[6] = {{0, 0x1a, 0x1a},
+                                        {5000000, 0x37e, 0x180},
+                                        {75000000, 0x400, 0x80},
+                                        {200000000, 0x680, 0x140},
+                                        {500000000, 0xa00, 0x400},
+                                        {1000000000, 0xa00, 0xa00}};
+    memcpy(t->soul_rate, sr, sizeof sr);
 }

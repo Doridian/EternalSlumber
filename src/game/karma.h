@@ -30,10 +30,10 @@
  * station's kind) that follow the direction bits. Each car moves one cell
  * per step (mapobj_step); the first car counts the cells travelled per
  * network (karma_load), and when the train arrives the trip length goes
- * into the history (karma_history[], whose average g_state.unk_5c6678
+ * into the history (karma_history[], whose average g_state.karma_history_avg
  * feeds the planet's belief drift) and the network is released.
  *
- * The direction table g_state.karma_dirs[4] ({dx, dy, n}, saved) is
+ * The direction table g_state.karma_dirs[4] (MapDir, saved) is
  * reshuffled by karma_clear (0x434c38) before every rebuild, so floods and
  * routes try neighbours in a random order.
  *
@@ -75,7 +75,7 @@ void karma_trains_tick(void);
 void karma_rail_check(void);
 /* 0x435f3d: the realm's yearly boat (not Karma, but in this range): 1 in
  * 7, a boat (map object of set 2) puts out from a random port (tile set 9,
- * the realm's list unk_78c4[], count in [0][0]) facing open water, on
+ * the realm's list set9[], n_set9 used) facing open water, on
  * the current realm (phase 80, per realm). It sails until it meets another
  * port or the coast (karma_boat_step). */
 void karma_year(void);

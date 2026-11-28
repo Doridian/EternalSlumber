@@ -127,7 +127,7 @@ typedef struct PlanetRuntime {
     uint32_t sin_min_x[7], sin_min_y[7]; /* 0x4f3fb0 */
     uint32_t sin_min_pop[7]; /* 0x518d30 */
     /* planet_tech_step's year-start values */
-    int16_t drift;          /* 0x66c900: RALF drift from g_state.unk_5c6678 */
+    int16_t drift;          /* 0x66c900: RALF drift from g_state.karma_history_avg */
     uint8_t announced;      /* 0x66c904: a tech was announced this pass */
     /* The Planetview's selected sector (0x66c880 / 0x66c884); forced
      * disasters strike there. */
@@ -185,22 +185,21 @@ static inline PlanetSector *planet_sector(int x, int y)
     assert(x >= 0 && x < PLANET_W && y >= 0 && y < PLANET_H);
     return &g_state.sectors[x][y];
 }
-/* Pending influence and migration of a sector (int32 views of the saved
- * u32 arrays). */
+/* Pending influence and migration of a sector. */
 static inline int32_t *planet_sin_acc(int x, int y) /* [7] */
 {
     assert(x >= 0 && x < PLANET_W && y >= 0 && y < PLANET_H);
-    return (int32_t *)&g_state.planet.sin_acc[(x * PLANET_H + y) * 7];
+    return g_state.planet.sin_acc[x][y];
 }
 static inline int32_t *planet_tenet_acc(int x, int y) /* [9] */
 {
     assert(x >= 0 && x < PLANET_W && y >= 0 && y < PLANET_H);
-    return (int32_t *)&g_state.planet.tenet_acc[(x * PLANET_H + y) * 9];
+    return g_state.planet.tenet_acc[x][y];
 }
-static inline int32_t *planet_migration(int x, int y) /* [0] people, [1] tech */
+static inline PlanetMigration *planet_migration(int x, int y)
 {
     assert(x >= 0 && x < PLANET_W && y >= 0 && y < PLANET_H);
-    return (int32_t *)g_state.planet.grid[x][y];
+    return &g_state.planet.migration[x][y];
 }
 
 /* 0x49920d: sector touches a different terrain (or the map edge) and isn't

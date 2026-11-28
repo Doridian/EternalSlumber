@@ -24,7 +24,7 @@
  * take the object's slot (unless a higher-priority object is there).
  *
  * Every 125 ms the shell (game_frame_update 0x407282) runs, per plane,
- * mapobj_animate_cells (the 25 animated cells of g_state.unk_64e500) and
+ * mapobj_animate_cells (the 25 animated cells of g_state.anim_cells) and
  * mapobj_step: every due object is unmarked, moved by (dx, dy) (freed once
  * it leaves the map), re-marked and redrawn, and then "thinks"
  * (mapobj_think): its kind's behaviour picks the next sprite and step.
@@ -91,11 +91,10 @@ int mapobj_spawn(int x, int y, int set, int frame, int dx, int dy, int delay, in
 int mapobj_free_count(void);
 
 /* 0x4edf31(&map_view, x, y, slot, a, b, plane, c, d): adds an animated cell
- * to the 25-entry table g_state.unk_64e500 (9 bytes: +0 plane, +1/+2 x/y,
- * +3 c (redraw size), +4 slot (first entry), +5 a (entries), +6/+7 b
- * (delay, countdown), +8 d (flags: 1 once, 4 back and forth, 8 going
- * back, 0x40 also while stopped, 0x80 clear CELL_TINT at the end)),
- * dropping any other record at (x, y); returns the entry or -1. */
+ * to g_state.anim_cells (AnimCell: slot = first_entry, a = entries, b =
+ * delay and countdown (not the countdown with ANIM_KEEP_COUNTDOWN in d),
+ * c = redraw_size, d = flags), dropping any other record at (x, y);
+ * returns the entry or -1. */
 int mapobj_place(int x, int y, int slot, int a, int b, int plane, int c, int d);
 
 /* 0x4ee088(window, &map_view, plane, animate): steps the animated cells of

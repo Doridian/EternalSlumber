@@ -116,7 +116,7 @@ void statusbar_draw(void)
     fmt_big(buf, sizeof buf, "EMBOs", g_state.embos);
     text_center(0x17c, buf);
 
-    uint32_t rate = g_state.unk_630430;
+    uint32_t rate = g_state.soul_rate;
     colors(rate < g_last_rate ? RED : GREEN);
     g_last_rate = rate;
     uint32_t r = rate * 100 >> 8;
@@ -303,7 +303,7 @@ void statusbar_draw_weights(void)
     gfx_fill_rect(s, 0x60, 7, 0xe, 10, PANEL_BG);
     y += 10;
     for (int i = 0; i < 7; i++) {
-        int h = g_state.unk_593260[i][1] / 0x18;
+        int h = g_state.sin_weights[i].weight / 0x18;
         if (h > 9)
             h = 10;
         if (i == g_weight_hot) {

@@ -82,7 +82,7 @@ void tile_draw_init(uint32_t seed)
 }
 
 /* tail of 0x408eb0 tile_load_all */
-void tile_draw_build_tables(const uint8_t *rgbx)
+void tile_draw_build_tables(const GfxPalEntry *rgbx)
 {
     gfx_palette_build_shade_table(0, rgbx, 0x100, 0x100, 0x80, 0x20, 0xff, 0x78, 0x7d);
     gfx_palette_build_shade_table(1, rgbx, 0xf0, 0xf0, 0xf0, 10, 0xff, 0x26, 0x2f);

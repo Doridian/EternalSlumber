@@ -131,9 +131,12 @@ static int place(unsigned set, unsigned entry, int n, int skip)
                 map_stamp_building(x, y, set, entry, n, true);
                 for (int cx = x; cx < x + n; cx++)
                     for (int cy = y; cy > y - n; cy--) {
+                        /* clear the fields, but keep the origin map_stamp_building
+                         * gave the parts (plain land has nothing else set) */
                         SimCell *c = sim_cell(cx, cy);
-                        memset(c->b, 0, 10);
-                        c->b[12] = c->b[13] = c->b[14] = c->b[15] = 0;
+                        uint8_t ox = c->part.origin_x, oy = c->part.origin_y;
+                        memset(c, 0, sizeof *c);
+                        c->part.origin_x = ox, c->part.origin_y = oy;
                     }
                 return x | y << 8;
             }
@@ -151,9 +154,9 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
             if (p < 0)
                 break;
             SimCell *c = sim_cell(p & 0xff, p >> 8);
-            c->b[0xd] = (uint8_t)(i & 1 ? 100 : 40); /* percent taken */
-            sim_cell_set_u32(c, 5, 30000u * (uint32_t)(i + 1));
-            sim_cell_set_u32(c, 9, 20000u);
+            c->omnibolge.accept = (uint8_t)(i & 1 ? 100 : 40);
+            c->omnibolge.released = 30000u * (uint32_t)(i + 1);
+            c->omnibolge.to_heaven = 20000u;
             made++;
         }
         uint32_t cap = 0;
@@ -163,30 +166,30 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
             if (p < 0)
                 break;
             SimCell *c = sim_cell(p & 0xff, p >> 8);
-            sim_cell_set_u32(c, 1, 700u + 300u * (uint32_t)i); /* held this year */
-            sim_cell_set_u32(c, 9, 0);                         /* far from bursting (0x42c09b is WP2's) */
-            c->b[0xd] = c->b[0xe] = 0xff;                      /* no road remembered */
+            c->limbo.souls = 700u + 300u * (uint32_t)i;
+            c->limbo.served = 0; /* far from bursting (0x42c09b is WP2's) */
+            c->limbo.road_x = c->limbo.road_y = -1;
             cap += g_tables.set30[i % 3].capacity;
             sip++;
             made++;
         }
-        r->unk_7f30 = (uint32_t)sip;
-        r->unk_7f34 = cap ? cap : 50000;
-        r->unk_7f38 = 0;
+        r->n_siphons = (uint32_t)sip;
+        r->siphon_capacity = cap ? cap : 50000;
+        r->siphoned = 0;
         for (int c = 0; c < 16; c++) {
-            r->unk_7ef0[c] = 100u * (uint32_t)(c + 1);
-            r->unk_7f38 += r->unk_7ef0[c];
+            r->siphoned_by_cat[c] = 100u * (uint32_t)(c + 1);
+            r->siphoned += r->siphoned_by_cat[c];
         }
     }
     /* trackers on the first groups found (Heaven, then Hell) */
-    Block26 *b = &g_state.block_4f33f8;
+    SoulTrackers *b = &g_state.trackers;
     int t = 0;
     for (int pl = GS_PLANE_HEAVEN; pl >= GS_PLANE_HELL && t < trackers; pl -= 2) {
         world_select_plane(pl);
         for (int i = 0; i < GS_MAP_CELLS && t < trackers && t < 10; i++) {
             if (g_world.cells[i] >> 27 != 12)
                 continue;
-            unsigned g = sim_cell_u32(&g_world.sim[i], 1) >> 16;
+            unsigned g = g_world.sim[i].road.group;
             if (g == 0 || g >= GS_SOUL_GROUPS || g_state.soul_groups[g].count == 0)
                 continue;
             uint16_t m = g_state.soul_groups[g].mask;
@@ -195,18 +198,18 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
                 cat++;
             if (cat == 16)
                 continue;
-            Rec26 *r = &b->rec[t++];
+            SoulTracker *r = &b->rec[t++];
             memset(r, 0, sizeof *r);
-            r->unk_00[0] = 2;
-            r->unk_00[1] = (uint8_t)(t & 1);
-            r->unk_10 = (uint8_t)pl;
-            r->unk_17 = g;
-            r->unk_1b = (uint8_t)cat;
-            r->unk_11 = (uint8_t)(cat % 7);
-            r->unk_12 = (uint8_t)(t % 16);
+            r->state = 2;
+            r->tracking = (uint8_t)(t & 1);
+            r->plane = (uint8_t)pl;
+            r->group = g;
+            r->category = (int8_t)cat;
+            r->zone_kind = (uint8_t)(cat % 7);
+            r->belief = (uint8_t)(t % 16);
         }
     }
-    b->unk_66480c = (uint8_t)t;
+    b->n_walking = (uint8_t)t;
     world_select_plane(GS_PLANE_HELL);
     return made;
 }

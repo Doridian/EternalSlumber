@@ -69,8 +69,8 @@ static void sim_origin(int *x, int *y)
 {
     if (cell_tileset(*x, *y) == 0) {
         const SimCell *c = sim_cell(*x, *y);
-        *x = c->b[10];
-        *y = c->b[11];
+        *x = c->part.origin_x;
+        *y = c->part.origin_y;
     }
 }
 
@@ -135,7 +135,7 @@ uint32_t structure_upkeep(int x, int y, unsigned set)
         return SPEC(set13, idx >> 1).jobs;
     case 14:
     case 15:
-        return idx < REALM_TILE_TYPES ? g_world.tile_info[idx].unk_08 : 0;
+        return idx < REALM_TILE_TYPES ? g_world.tile_info[idx].jobs : 0;
     case 16:
         return 0x78;
     case 17:
@@ -167,8 +167,8 @@ void map_stamp_building(int x, int y, unsigned set, unsigned index, int size, bo
                     cell_set_tileset(cx, cy, 0);
                     if (sim) {
                         SimCell *c = sim_cell(cx, cy);
-                        c->b[10] = (uint8_t)x;
-                        c->b[11] = (uint8_t)y;
+                        c->part.origin_x = (uint8_t)x;
+                        c->part.origin_y = (uint8_t)y;
                     }
                     cell_set_index(cx, cy, (unsigned)((y - cy) * 16 + (cx - x)));
                 }
@@ -271,7 +271,7 @@ void structure_update_access(int x, int y, int added)
                     hook_redraw(ox, oy, n);
                 }
             } else if (dist <= radius && (cell_get(ox, oy) & 2) &&
-                       (set != 17 || (sim_cell(ox, oy)->b[9] & 0x31))) {
+                       (set != 17 || (sim_cell(ox, oy)->station.rail & SIM_RAIL_ANY))) {
                 cell_clear_flags(ox, oy, 2);
                 hook_redraw(ox, oy, structure_size(ox, oy));
             }
@@ -365,7 +365,7 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
     if (cell_test_bracket(ox, oy)) {
         uint32_t j = structure_upkeep(ox, oy, set) * 5;
         /* the other realm's +0x8004 (as the original indexes them) */
-        uint32_t *v = &world_realm(plane == GS_PLANE_HELL ? GS_PLANE_HEAVEN : GS_PLANE_HELL)->unk_7ff0[5];
+        uint32_t *v = &world_realm(plane == GS_PLANE_HELL ? GS_PLANE_HEAVEN : GS_PLANE_HELL)->labor.lent;
         *v = *v < j ? 0 : *v - j;
         bracket = true;
     }
@@ -402,18 +402,18 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         structure_clear_area(ox, oy, size, flags);
         if (g_state.hdr.difficulty == 3) {
             if (idx < 10)
-                g_build.special_pos[idx][0] = g_build.special_pos[idx][1] = 0x78;
+                g_build.special_pos[idx].x = g_build.special_pos[idx].y = 0x78;
         } else {
-            g_state.unk_638668 &= ~(1u << (idx & 0x1f));
+            g_state.special_sites &= ~(1u << (idx & 0x1f));
         }
         break;
     case 5: {
         if (!forced && !noask && g_build_hooks.confirm && !g_build_hooks.confirm(BUILD_CONFIRM_OMNIBOLGE))
             return false;
-        const SimCell *c = sim_cell(ox, oy);
-        bignum_sub(&r->souls, sim_cell_u32(c, 5));
-        bignum_sub(&r->souls, sim_cell_u32(c, 9));
-        bignum_sub(&r->souls, sim_cell_u32(c, 1));
+        const SimCellOmnibolge *c = &sim_cell(ox, oy)->omnibolge;
+        bignum_sub(&r->souls, c->released);
+        bignum_sub(&r->souls, c->to_heaven);
+        bignum_sub(&r->souls, c->kept);
         structure_clear_area(ox, oy, size, flags);
         break;
     }
@@ -424,26 +424,27 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         cell_set_strip(ox, oy, 1);
         break;
     case 9: {
-        uint8_t(*list)[2] = r->unk_78c4; /* [0][0] = count, entries 1.. */
-        unsigned n = list[0][0], i = 1;
+        /* entry i of the original's list is set9[i - 1] */
+        unsigned n = r->n_set9, i = 1;
         bool found = false;
         do {
-            if ((int)(int8_t)list[i][0] == ox && (int)(int8_t)list[i][1] == oy) {
-                list[i][0] = list[i][1] = 0xff;
+            if ((int)(int8_t)r->set9[i - 1].x == ox && (int)(int8_t)r->set9[i - 1].y == oy) {
+                r->set9[i - 1] = (CellXY){0xff, 0xff};
                 found = true;
             } else {
                 i = (i + 1) & 0xff;
             }
         } while (i <= n && i < 128 && !found);
         if (found) {
-            list[0][0] = (uint8_t)(n >= 1 ? n - 1 : 0);
+            r->n_set9 = (uint8_t)(n >= 1 ? n - 1 : 0);
             if (i < n) {
                 for (unsigned j = i; j < n && j + 1 < 128; j++)
-                    list[j][0] = list[j + 1][0], list[j][1] = list[j + 1][1];
-                list[n][0] = list[n][1] = 0xff;
+                    r->set9[j - 1] = r->set9[j];
+                if (n < 128)
+                    r->set9[n - 1] = (CellXY){0xff, 0xff};
             }
         }
-        uint32_t mask = sim_cell_u32(sim_cell(ox, oy - 1), 2);
+        uint32_t mask = sim_cell(ox, oy - 1)->port_part.water_mask;
         unsigned bit = 0;
         for (int cx = ox; cx < ox + size; cx++)
             for (int cy = oy; cy > oy - size; cy--) {
@@ -493,7 +494,7 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         int n = (int8_t)r->n_ports, i = 0;
         bool found = false;
         do {
-            if (i < 50 && (int)(int8_t)r->ports[i][0] == ox && (int)(int8_t)r->ports[i][1] == oy)
+            if (i < 50 && (int)(int8_t)r->ports[i].x == ox && (int)(int8_t)r->ports[i].y == oy)
                 found = true;
             else
                 i++;
@@ -501,7 +502,7 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         if (found) {
             r->n_ports--;
             for (int j = i; j < (int8_t)r->n_ports && j + 1 < 50; j++)
-                r->ports[j][0] = r->ports[j + 1][0], r->ports[j][1] = r->ports[j + 1][1];
+                r->ports[j] = r->ports[j + 1];
         }
         break;
     }
@@ -543,32 +544,31 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         world_select_plane(plane);
         break;
     case 19: {
-        if (sim_cell_u32(sim_cell(ox, oy), 1) != 0) { /* a bank with loans out */
+        if (sim_cell(ox, oy)->bank.loan != 0) { /* a bank with loans out */
             if (!forced && !noask)
                 hook_sound(0x10021, 2);
             return false;
         }
-        uint32_t n = r->unk_804b, i;
+        uint32_t n = r->n_banks, i;
         bool found = false;
         for (i = 0; i < n && i < 20; i++)
             /* sic: both coordinates are compared with y */
-            if ((int)(int8_t)r->unk_79c4[i][0] == oy && (int)(int8_t)r->unk_79c4[i][1] == oy) {
+            if ((int)(int8_t)r->banks[i].x == oy && (int)(int8_t)r->banks[i].y == oy) {
                 found = true;
                 break;
             }
         if (found)
             for (uint32_t j = i; j < n && j < 20; j++) {
                 if (j + 1 < 20) {
-                    r->unk_79c4[j][0] = r->unk_79c4[j + 1][0];
-                    r->unk_79c4[j][1] = r->unk_79c4[j + 1][1];
+                    r->banks[j] = r->banks[j + 1];
                 } else { /* the original reads on into +0x79ec */
-                    r->unk_79c4[j][0] = (uint8_t)r->unk_79ec[0];
-                    r->unk_79c4[j][1] = (uint8_t)(r->unk_79ec[0] >> 8);
+                    r->banks[j].x = (uint8_t)r->unk_79ec[0];
+                    r->banks[j].y = (uint8_t)(r->unk_79ec[0] >> 8);
                 }
             }
         structure_clear_area(ox, oy, size, flags);
-        r->unk_804b--;
-        r->unk_8047 -= SPEC(set19, idx).capacity;
+        r->n_banks--;
+        r->bank_capacity -= SPEC(set19, idx).capacity;
         break;
     }
     case 29:
@@ -577,8 +577,8 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         break;
     case 30:
         structure_clear_area(ox, oy, size, flags);
-        r->unk_7f30--;
-        r->unk_7f34 -= SPEC(set30, idx).capacity;
+        r->n_siphons--;
+        r->siphon_capacity -= SPEC(set30, idx).capacity;
         break;
     }
 

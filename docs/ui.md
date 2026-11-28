@@ -477,9 +477,15 @@ problem the shell already fixed for the views.
 
 ## Port notes
 
-- Messages carry `intptr_t` arguments and extra data is stored in
-  `intptr_t` slots (one per 4 bytes of the original offset), so pointers
-  fit on 64-bit. The list box's block is a C struct.
+- Messages carry `intptr_t` arguments, so pointers fit on 64-bit. The
+  extra data the original reads at byte offsets (`wm_get_data` /
+  `wm_set_data`) is a struct per kind of window in the port (`CtlButton`,
+  `CtlScroll`, `CtlText`, `CtlView`, `MenuData`, the message box's and the
+  planet view slider's), reached with `wm_extra`. Each starts with an
+  `intptr_t`-sized key (the original's dword 0: a control's id, a menu's
+  style, ...), which `wm_get_key` reads off any window for the code that
+  doesn't know the kind (`ctl_find_by_id`, `ctl_get_id`, the open-menu
+  click test).
 - `wm_hooks` keeps the game/platform hooks (attract mode stop, keyboard
   polling, sound idle); the menu bar, scrollbars and Alt activation are
   direct calls again. `ctl_hooks`: `pump` (the modal loops' `sys_pump`;

@@ -140,6 +140,16 @@ static bool copy_out(Image *im, Uint32 lba, Uint32 size, const char *path)
  * dest; the number copied, or -1. */
 static int walk(Image *im, Uint32 lba, Uint32 size, const char *dest, int depth)
 {
+    /* ISO 9660 directory record (byte offsets) */
+    enum {
+        REC_LEN = 0,
+        REC_LBA = 2,    /* extent, little-endian half of the both-endian pair */
+        REC_SIZE = 10,  /* data length, likewise */
+        REC_FLAGS = 25, /* 2: directory */
+        REC_NAME_LEN = 32,
+        REC_NAME = 33,
+        REC_MIN = 34,
+    };
     Uint8 *dir = size <= (1u << 20) ? SDL_malloc(size) : NULL;
     if (!dir || !image_read(im, lba, 0, dir, size)) {
         SDL_free(dir);
@@ -148,32 +158,32 @@ static int walk(Image *im, Uint32 lba, Uint32 size, const char *dest, int depth)
     int copied = 0;
     for (Uint32 pos = 0; pos < size && copied >= 0;) {
         const Uint8 *r = dir + pos;
-        if (r[0] == 0) {
+        if (r[REC_LEN] == 0) {
             /* records don't cross sectors: the rest of this one is padding */
             pos = (pos / SECTOR + 1) * SECTOR;
             continue;
         }
-        if (r[0] < 34 || pos + r[0] > size)
+        if (r[REC_LEN] < REC_MIN || pos + r[REC_LEN] > size)
             break;
-        pos += r[0];
-        int nlen = r[32];
-        if (33 + nlen > r[0] || (nlen == 1 && r[33] < 2))
+        pos += r[REC_LEN];
+        int nlen = r[REC_NAME_LEN];
+        if (REC_NAME + nlen > r[REC_LEN] || (nlen == 1 && r[REC_NAME] < 2))
             continue; /* "." and ".." */
         char name[256], path[4096];
-        SDL_memcpy(name, r + 33, nlen);
+        SDL_memcpy(name, r + REC_NAME, nlen);
         name[nlen] = '\0';
         name[strcspn(name, ";")] = '\0';
         size_t n = SDL_strlen(name);
         if (n && name[n - 1] == '.')
             name[n - 1] = '\0';
-        if (r[25] & 2) {
-            if (depth < 8 && le32(r + 10)) {
-                int c = walk(im, le32(r + 2), le32(r + 10), dest, depth + 1);
+        if (r[REC_FLAGS] & 2) {
+            if (depth < 8 && le32(r + REC_SIZE)) {
+                int c = walk(im, le32(r + REC_LBA), le32(r + REC_SIZE), dest, depth + 1);
                 copied = c < 0 ? -1 : copied + c;
             }
         } else if (wanted(name)) {
             SDL_snprintf(path, sizeof path, "%s/%s", dest, name);
-            copied = copy_out(im, le32(r + 2), le32(r + 10), path) ? copied + 1 : -1;
+            copied = copy_out(im, le32(r + REC_LBA), le32(r + REC_SIZE), path) ? copied + 1 : -1;
         }
     }
     SDL_free(dir);
@@ -186,12 +196,15 @@ static const char *extract(const char *path, const char *dest)
     Image im;
     if (!image_open(&im, path))
         return "This is not a CD image (no ISO 9660 file system). If it is a .zip, unzip it first.";
+    /* the primary volume descriptor (sector 16) holds the root directory's
+     * record at offset 156 */
+    enum { PVD_SECTOR = 16, PVD_ROOT = 156, ROOT_LBA = 2, ROOT_SIZE = 10 };
     Uint8 root[34];
     const char *err = NULL;
-    /* the root directory record is at offset 156 of the volume descriptor */
     if (!SDL_CreateDirectory(dest))
         err = "Could not create the folder for the game files.";
-    else if (!image_read(&im, 16, 156, root, sizeof root) || walk(&im, le32(root + 2), le32(root + 10), dest, 0) < 0)
+    else if (!image_read(&im, PVD_SECTOR, PVD_ROOT, root, sizeof root) ||
+             walk(&im, le32(root + ROOT_LBA), le32(root + ROOT_SIZE), dest, 0) < 0)
         err = "Reading the CD image failed.";
     SDL_CloseIO(im.io);
     return err;

@@ -130,7 +130,7 @@ int sim_run_phase(int speed, int max_calls);
 
 /* 0x448150: the soul rate (8.8 fixed point, 0x1a..0xa00 before the
  * clamp) from the SOUL total and the average happiness; sets
- * g_state.unk_638690 (average happiness) on the way. */
+ * g_state.happiness_avg (average happiness) on the way. */
 uint32_t sim_soul_rate(void);
 
 /* 0x448594 scenario_event_step: one step of g_state.scenario_commands

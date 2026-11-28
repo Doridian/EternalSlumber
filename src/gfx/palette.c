@@ -9,14 +9,10 @@
 #include "gfx/surface.h"
 #include "platform/platform.h"
 
-typedef struct {
-    uint8_t r, g, b, flags;
-} PalEntry;
-
 /* 0x545c38: the original stores PALETTEENTRY-order bytes (B, G, R, flags in
  * memory, as an RGBQUAD) so it can hand +10 entries straight to
  * SetDIBColorTable. */
-static PalEntry g_pal[256];
+static GfxPalEntry g_pal[256];
 
 /* Squared-difference weights, 0x545838 / 0x5468c0 / 0x545430 (built in
  * di_initialize) and the identical copies 0x5475c8 / 0x5481a0 / 0x5471c8
@@ -70,11 +66,11 @@ void gfx_palette_init(void)
     /* GetSystemPaletteEntries fills the statics; the game range starts as
      * an identity ramp (i, i, i), PC_RESERVED. */
     for (unsigned i = 0; i < 10; i++) {
-        g_pal[i] = (PalEntry){k_static_lo[i][0], k_static_lo[i][1], k_static_lo[i][2], 0};
-        g_pal[246 + i] = (PalEntry){k_static_hi[i][0], k_static_hi[i][1], k_static_hi[i][2], 0};
+        g_pal[i] = (GfxPalEntry){k_static_lo[i][0], k_static_lo[i][1], k_static_lo[i][2], 0};
+        g_pal[246 + i] = (GfxPalEntry){k_static_hi[i][0], k_static_hi[i][1], k_static_hi[i][2], 0};
     }
     for (unsigned i = GFX_PAL_FIRST; i <= GFX_PAL_LAST; i++)
-        g_pal[i] = (PalEntry){(uint8_t)i, (uint8_t)i, (uint8_t)i, GFX_PALF_RESERVED};
+        g_pal[i] = (GfxPalEntry){(uint8_t)i, (uint8_t)i, (uint8_t)i, GFX_PALF_RESERVED};
     for (int i = 0; i < 256; i++) {
         g_dist_r[i] = i * i * 30;
         g_dist_g[i] = i * i * 60;
@@ -84,7 +80,7 @@ void gfx_palette_init(void)
 }
 
 /* 0x4cacc7 */
-void gfx_palette_set(const uint8_t *rgbx, unsigned first, unsigned count)
+void gfx_palette_set(const GfxPalEntry *rgbx, unsigned first, unsigned count)
 {
     if (count == 0)
         return;
@@ -95,13 +91,13 @@ void gfx_palette_set(const uint8_t *rgbx, unsigned first, unsigned count)
         last = GFX_PAL_LAST;
     if (rgbx) {
         for (unsigned i = first; i <= last; i++)
-            g_pal[i] = (PalEntry){rgbx[i * 4], rgbx[i * 4 + 1], rgbx[i * 4 + 2], GFX_PALF_RESERVED};
+            g_pal[i] = (GfxPalEntry){rgbx[i].r, rgbx[i].g, rgbx[i].b, GFX_PALF_RESERVED};
     }
     push(first, last);
 }
 
 /* 0x4caece */
-void gfx_palette_get(uint8_t *rgbx, unsigned first, unsigned count)
+void gfx_palette_get(GfxPalEntry *rgbx, unsigned first, unsigned count)
 {
     if (!rgbx || count == 0)
         return;
@@ -109,9 +105,9 @@ void gfx_palette_get(uint8_t *rgbx, unsigned first, unsigned count)
     if (last > 255)
         last = 255;
     for (unsigned i = first; i <= last; i++) {
-        rgbx[i * 4] = g_pal[i].r;
-        rgbx[i * 4 + 1] = g_pal[i].g;
-        rgbx[i * 4 + 2] = g_pal[i].b;
+        rgbx[i].r = g_pal[i].r;
+        rgbx[i].g = g_pal[i].g;
+        rgbx[i].b = g_pal[i].b;
     }
 }
 
@@ -124,7 +120,7 @@ uint8_t gfx_palette_closest(uint8_t r, uint8_t g, uint8_t b)
     int32_t best_dist = 0x8000000;
     unsigned best = GFX_PAL_FIRST; /* uninitialized in the original */
     for (unsigned i = GFX_PAL_FIRST; i < 0xf5; i++) {
-        const PalEntry *e = &g_pal[i];
+        const GfxPalEntry *e = &g_pal[i];
         if (e->flags & GFX_PALF_CYCLING)
             continue;
         if (e->r == r && e->g == g && e->b == b)
@@ -146,13 +142,13 @@ void gfx_palette_rotate(unsigned first, unsigned count, int dir)
 {
     if (count == 0 || first + count > 256)
         return;
-    PalEntry *p = &g_pal[first];
+    GfxPalEntry *p = &g_pal[first];
     if (dir < 0) {
-        PalEntry t = p[0];
+        GfxPalEntry t = p[0];
         memmove(p, p + 1, (count - 1) * sizeof(*p));
         p[count - 1] = t;
     } else {
-        PalEntry t = p[count - 1];
+        GfxPalEntry t = p[count - 1];
         memmove(p + 1, p, (count - 1) * sizeof(*p));
         p[0] = t;
     }
@@ -166,54 +162,60 @@ void gfx_palette_rotate(unsigned first, unsigned count, int dir)
 }
 
 /* 0x4cec6d */
-uint8_t *gfx_palette_from_rgb(const uint8_t *rgb)
+GfxPalEntry *gfx_palette_from_rgb(const uint8_t *rgb)
 {
-    uint8_t *out = malloc(256 * 4);
+    GfxPalEntry *out = malloc(256 * sizeof *out);
     if (!out)
         return NULL;
-    for (unsigned i = 0; i < 256; i++) {
-        out[i * 4] = rgb[i * 3];
-        out[i * 4 + 1] = rgb[i * 3 + 1];
-        out[i * 4 + 2] = rgb[i * 3 + 2];
-        out[i * 4 + 3] = 0;
-    }
+    for (unsigned i = 0; i < 256; i++)
+        out[i] = (GfxPalEntry){rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], 0};
     return out;
 }
 
-/* 0x4ced05. Cycling record (8 bytes): +2 speed, +6 first, +7 last; the
- * other bytes are unused here. Speed s becomes a period of 1024 / (17 s)
- * ticks (at least 1); s = 0 disables the range. */
-uint8_t *gfx_palette_load_resource(const uint8_t *data, size_t len)
+/* The palette resource: 256 B, G, R, x entries, then 15 cycling records
+ * (8 bytes, of which only these are used). */
+enum {
+    PAL_RES_ENTRY = 4,
+    PAL_RES_CYCLES = 256 * PAL_RES_ENTRY,
+    PAL_RES_CYCLE = 8,
+    PAL_RES_NCYCLES = 15,
+    PAL_RES_SIZE = PAL_RES_CYCLES + PAL_RES_NCYCLES * PAL_RES_CYCLE,
+    PAL_CYC_SPEED = 2,
+    PAL_CYC_FIRST = 6,
+    PAL_CYC_LAST = 7,
+};
+
+/* 0x4ced05. Speed s becomes a period of 1024 / (17 s) ticks (at least 1);
+ * s = 0 disables the range. */
+GfxPalEntry *gfx_palette_load_resource(const uint8_t *data, size_t len)
 {
-    if (!data || len < 256 * 4 + 15 * 8)
+    if (!data || len < PAL_RES_SIZE)
         return NULL;
-    uint8_t *out = malloc(256 * 4);
+    GfxPalEntry *out = malloc(256 * sizeof *out);
     if (!out)
         return NULL;
     for (unsigned i = 0; i < 256; i++) {
-        out[i * 4] = data[i * 4 + 2];
-        out[i * 4 + 1] = data[i * 4 + 1];
-        out[i * 4 + 2] = data[i * 4];
-        out[i * 4 + 3] = 0;
+        const uint8_t *e = data + i * PAL_RES_ENTRY;
+        out[i] = (GfxPalEntry){e[2], e[1], e[0], 0};
     }
-    const uint8_t *rec = data + 256 * 4;
-    for (unsigned c = 0; c < 15; c++, rec += 8) {
+    const uint8_t *rec = data + PAL_RES_CYCLES;
+    for (unsigned c = 0; c < PAL_RES_NCYCLES; c++, rec += PAL_RES_CYCLE) {
         CycleRange *cr = &g_cycles[c];
-        uint32_t rate = (uint32_t)rec[2] * 17;
+        uint32_t rate = (uint32_t)rec[PAL_CYC_SPEED] * 17;
         if (rate != 0) {
             rate = 0x400 / rate;
             if (rate < 2)
                 rate = 1;
         }
         cr->rate = (int32_t)rate;
-        cr->first = rec[6];
+        cr->first = rec[PAL_CYC_FIRST];
         cr->enabled = 1;
         if (rate == 0) {
             cr->count = 0;
         } else {
-            cr->count = (uint32_t)rec[7] - cr->first + 1;
-            for (unsigned i = cr->first; i <= rec[7]; i++)
-                out[i * 4 + 3] |= GFX_PALF_CYCLING;
+            cr->count = (uint32_t)rec[PAL_CYC_LAST] - cr->first + 1;
+            for (unsigned i = cr->first; i <= rec[PAL_CYC_LAST]; i++)
+                out[i].flags |= GFX_PALF_CYCLING;
         }
         cr->counter = (uint32_t)iabs(cr->rate);
     }
@@ -223,7 +225,7 @@ uint8_t *gfx_palette_load_resource(const uint8_t *data, size_t len)
 /* --- shade tables -------------------------------------------------------- */
 
 /* 0x4cf2a2 */
-uint8_t gfx_palette_closest_in_range(const uint8_t *rgbx, int r, int g, int b, uint8_t lo, uint8_t hi)
+uint8_t gfx_palette_closest_in_range(const GfxPalEntry *rgbx, int r, int g, int b, uint8_t lo, uint8_t hi)
 {
     if (r > 0xff)
         r = 0xff;
@@ -237,7 +239,7 @@ uint8_t gfx_palette_closest_in_range(const uint8_t *rgbx, int r, int g, int b, u
     int32_t best_dist = 0x8000000;
     unsigned best = lo; /* uninitialized in the original */
     for (unsigned i = lo; i <= hi; i++) {
-        int er = rgbx[i * 4] & 0xfc, eg = rgbx[i * 4 + 1] & 0xfc, eb = rgbx[i * 4 + 2] & 0xfc;
+        int er = rgbx[i].r & 0xfc, eg = rgbx[i].g & 0xfc, eb = rgbx[i].b & 0xfc;
         if (er == r && eg == g && eb == b)
             return (uint8_t)i;
         int32_t d = g_dist_b[iabs(b - eb)] + g_dist_r[iabs(r - er)] + g_dist_g[iabs(g - eg)];
@@ -250,7 +252,7 @@ uint8_t gfx_palette_closest_in_range(const uint8_t *rgbx, int r, int g, int b, u
 }
 
 /* 0x4ceee9 */
-void gfx_palette_build_shade_table(unsigned table, const uint8_t *rgbx, int r, int g, int b, uint8_t lo, uint8_t hi,
+void gfx_palette_build_shade_table(unsigned table, const GfxPalEntry *rgbx, int r, int g, int b, uint8_t lo, uint8_t hi,
                                    uint8_t match_lo, uint8_t match_hi)
 {
     if (table >= GFX_SHADE_TABLES)
@@ -259,16 +261,16 @@ void gfx_palette_build_shade_table(unsigned table, const uint8_t *rgbx, int r, i
     for (unsigned i = 0; i < 256; i++)
         t[i] = (uint8_t)i;
     for (unsigned i = lo; i <= hi; i++) {
-        const uint8_t *e = rgbx + i * 4;
+        const GfxPalEntry *e = &rgbx[i];
         int sr, sg, sb;
-        if (e[0] < 5 && e[1] < 5 && e[2] < 5) {
+        if (e->r < 5 && e->g < 5 && e->b < 5) {
             sr = r >> 2;
             sg = g >> 2;
             sb = b >> 2;
         } else {
-            sr = e[0] * r / 256;
-            sg = e[1] * g / 256;
-            sb = e[2] * b / 256;
+            sr = e->r * r / 256;
+            sg = e->g * g / 256;
+            sb = e->b * b / 256;
         }
         t[i] = gfx_palette_closest_in_range(rgbx, sr, sg, sb, match_lo, match_hi);
     }
@@ -282,16 +284,17 @@ const uint8_t *gfx_palette_shade_table(unsigned table)
 /* 0x4c7d79 */
 void gfx_palette_build_highlight(void)
 {
-    uint8_t pal[256 * 4];
+    GfxPalEntry pal[256];
     gfx_palette_get(pal, 0, 256);
     for (unsigned i = 0; i < 256; i++) {
-        for (unsigned c = 0; c < 3; c++) {
-            unsigned v = pal[i * 4 + c] / 5u + pal[i * 4 + c];
-            pal[i * 4 + c] = (uint8_t)(v > 0xfe ? 0xff : v);
+        uint8_t *c[3] = {&pal[i].r, &pal[i].g, &pal[i].b};
+        for (unsigned k = 0; k < 3; k++) {
+            unsigned v = *c[k] / 5u + *c[k];
+            *c[k] = (uint8_t)(v > 0xfe ? 0xff : v);
         }
     }
     for (unsigned i = 0; i < 256; i++)
-        g_highlight[i] = gfx_palette_closest(pal[i * 4], pal[i * 4 + 1], pal[i * 4 + 2]);
+        g_highlight[i] = gfx_palette_closest(pal[i].r, pal[i].g, pal[i].b);
 }
 
 const uint8_t *gfx_palette_highlight(void) { return g_highlight; }

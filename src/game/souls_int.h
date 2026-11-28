@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Private to the SOUL flow module (souls.c, zones.c): raw cell access and
- * the state the two files share.
+ * Private to the SOUL flow module (souls.c, zones.c): unchecked cell access
+ * and the state the two files share.
  *
  * The original addresses the 100 x 100 grids as base + y * 400 + x * 4
  * (map cells) and base + y * 0x708 + x * 0x12 (sim cells) with byte or
@@ -38,53 +38,23 @@ static inline unsigned mc_bit2(int x, int y) { return mc(x, y) & 4u; }
 /* 0x441a44 map_cell_test_shade with the original's unchecked indexing */
 static inline unsigned mc_shade(int x, int y) { return mc(x, y) & 1u; }
 
-/* sim cells of the current realm */
-static inline SimCell *sc(int x, int y)
+/* sim cells of the current realm: sc() to read (outside the grid a cell
+ * of zeros), sc_w() to write (outside the grid a scratch cell nobody
+ * reads, so the write is lost) */
+static inline const SimCell *sc(int x, int y)
 {
+    static const SimCell zero;
     int i = raw_index(x, y);
-    return i < 0 ? NULL : &g_world.sim[i];
+    return i < 0 ? &zero : &g_world.sim[i];
 }
-static inline uint32_t sc_u32(int x, int y, int off)
+static inline SimCell *sc_w(int x, int y)
 {
-    SimCell *c = sc(x, y);
-    return c ? sim_cell_u32(c, off) : 0;
-}
-static inline void sc_set_u32(int x, int y, int off, uint32_t v)
-{
-    SimCell *c = sc(x, y);
-    if (c)
-        sim_cell_set_u32(c, off, v);
-}
-static inline void sc_add_u32(int x, int y, int off, uint32_t v)
-{
-    SimCell *c = sc(x, y);
-    if (c)
-        sim_cell_set_u32(c, off, sim_cell_u32(c, off) + v);
-}
-static inline uint16_t sc_u16(int x, int y, int off)
-{
-    SimCell *c = sc(x, y);
-    return c ? sim_cell_u16(c, off) : 0;
-}
-static inline void sc_set_u16(int x, int y, int off, uint16_t v)
-{
-    SimCell *c = sc(x, y);
-    if (c)
-        sim_cell_set_u16(c, off, v);
-}
-static inline uint8_t sc_u8(int x, int y, int off)
-{
-    SimCell *c = sc(x, y);
-    return c ? c->b[off] : 0;
-}
-static inline void sc_set_u8(int x, int y, int off, uint8_t v)
-{
-    SimCell *c = sc(x, y);
-    if (c)
-        c->b[off] = v;
+    static SimCell scratch;
+    int i = raw_index(x, y);
+    return i < 0 ? &scratch : &g_world.sim[i];
 }
 /* 0x43085d sim_cell_zone_kind, unchecked */
-static inline unsigned sc_zone_kind(int x, int y) { return sc_u8(x, y, 1) & 0x0f; }
+static inline unsigned sc_zone_kind(int x, int y) { return SIM_ZONE_KIND(sc(x, y)->zone.kind_happiness); }
 
 /* The realm the selected plane belongs to (sim_cells_current == Hell?) */
 static inline int souls_in_hell(void) { return g_world.realm_plane == GS_PLANE_HELL; }
@@ -102,14 +72,14 @@ void souls_flow_reset(void);             /* souls.c */
 /* zones.c */
 unsigned souls_area_search(int x, int y, unsigned size, unsigned radius, int *ox, int *oy);
 
-/* The order of the seven sins/virtues: unk_593240[rank] (0x593240), with
+/* The order of the seven sins/virtues: rank_kind[rank] (0x593240), with
  * 0x593247 (a separate saved byte) as rank 7. */
 static inline uint8_t souls_rank_kind(int rank)
 {
     if (rank >= 0 && rank < 7)
-        return g_state.unk_593240[rank];
+        return g_state.rank_kind[rank];
     if (rank == 7)
-        return g_state.unk_593247;
+        return g_state.red_years;
     return 0; /* 0x59323f: unsaved, never reached with a consistent order */
 }
 

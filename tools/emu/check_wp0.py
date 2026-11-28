@@ -228,7 +228,7 @@ def check_load(h, saves):
     ctypes.memmove(a + 18 * (100 * 42 + 17) + 3, b'\x5a', 1)
     h.emu.w32(0x630520 + 0x7fec, h.emu.u32(0x630520 + 0x7fec) + 1)
     d = [str(x) for x in h.diff()]
-    want = ['plane[3].sim[x=17,y=42].b[3]', 'plane[1].stats.population']
+    want = ['plane[3].sim[x=17,y=42]+0x3', 'plane[1].stats.population']
     ok = len(d) == 2 and all(w in ' '.join(d) for w in want)
     report('negative control (2 planted differences)', 0 if ok else 1, None, d)
     h.reset()

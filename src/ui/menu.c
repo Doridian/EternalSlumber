@@ -38,7 +38,25 @@ static int g_redraw_n;                 /* 0x6727d4 */
 
 static int skin_w(int i) { return g_skin[i] ? g_skin[i]->width : 0; }
 static int skin_h(int i) { return g_skin[i] ? g_skin[i]->height : 0; }
-static uint32_t style_of(const WmWindow *w) { return (uint32_t)wm_get_data(w, MENU_DATA_STYLE); }
+/* The style is the key, so like the original this reads any window's
+ * (a control's id for one outside the menus). */
+static uint32_t style_of(const WmWindow *w) { return (uint32_t)wm_get_key(w); }
+static void set_style(WmWindow *w, uint32_t style)
+{
+    MenuData *d = menu_data(w);
+    if (d)
+        d->style = style;
+}
+static uint32_t id_of(const WmWindow *w)
+{
+    const MenuData *d = menu_data(w);
+    return d ? d->id : 0;
+}
+static uint32_t font_of(const WmWindow *w)
+{
+    const MenuData *d = menu_data(w);
+    return d ? d->font : 0;
+}
 
 static bool is_item(const WmWindow *w) { return (style_of(w) & MENU_IS_ITEM) != 0; }        /* 0x4c81fb */
 static bool is_separator(const WmWindow *w) { return (style_of(w) & MENU_SEPARATOR) != 0; } /* 0x4c8227 */
@@ -111,9 +129,10 @@ WmWindow *menu_create(WmWindow *parent, const GfxRect *rect, uint32_t style)
     } else {
         r = (GfxRect){0, 1, 0, 1};
     }
-    WmWindow *m = wm_create_window(parent, &r, menu_proc, WM_F_NOSURFACE | WM_F_NOTITLE | WM_F_MINIMIZED, 4);
+    WmWindow *m = wm_create_window(parent, &r, menu_proc, WM_F_NOSURFACE | WM_F_NOTITLE | WM_F_MINIMIZED,
+                                   sizeof(MenuData));
     if (m)
-        wm_set_data(m, MENU_DATA_STYLE, style | MENU_IS_MENU);
+        menu_data(m)->style = style | MENU_IS_MENU;
     return m;
 }
 
@@ -123,16 +142,17 @@ WmWindow *menu_add_item(WmWindow *menu, uint32_t style, uint32_t id, const char 
     if (!menu || (!text && !value))
         return NULL;
     GfxRect r = {0, 1, 0, 1};
-    WmWindow *it = wm_create_window(menu, &r, menu_proc, WM_F_NOSURFACE | WM_F_NOCLIP | WM_F_NORAISE, 0x14);
+    WmWindow *it = wm_create_window(menu, &r, menu_proc, WM_F_NOSURFACE | WM_F_NOCLIP | WM_F_NORAISE, sizeof(MenuData));
     if (!it)
         return NULL;
-    wm_set_data(it, MENU_DATA_FONT, font ? font : GFX_FONT_BUILTIN);
+    MenuData *d = menu_data(it);
+    d->font = font ? font : GFX_FONT_BUILTIN;
     if (style & MENU_TEXT)
         wm_set_title(it, text ? text : "");
     else
-        wm_set_data(it, MENU_DATA_VALUE, value);
-    wm_set_data(it, MENU_DATA_STYLE, style | MENU_IS_ITEM);
-    wm_set_data(it, MENU_DATA_ID, id);
+        d->value = value;
+    d->style = style | MENU_IS_ITEM;
+    d->id = id;
     return it;
 }
 
@@ -176,7 +196,7 @@ static void item_measure(WmWindow *it, GfxRect *out)
         return;
     uint32_t cstyle = style_of(it->parent), style = style_of(it);
     if ((style & 0xff000000u) == MENU_TEXT) {
-        uint32_t font = (uint32_t)wm_get_data(it, MENU_DATA_FONT);
+        uint32_t font = font_of(it);
         uint32_t prev = gfx_font_select(font);
         out->left = 10;
         out->right = gfx_font_text_width(wm_get_title(it)) + 0x14;
@@ -250,7 +270,7 @@ static void item_draw(WmWindow *it, const GfxRect *r)
     uint32_t style = style_of(it);
     if ((style & 0xff000000u) == MENU_TEXT) {
         char *title = it->title;
-        uint32_t font = (uint32_t)wm_get_data(it, MENU_DATA_FONT);
+        uint32_t font = font_of(it);
         uint32_t prev = gfx_font_select(font);
         uint8_t saved[15];
         unsigned n = gfx_font_get_colormap(font, 15, saved);
@@ -383,9 +403,9 @@ static void popup_open(WmWindow *m)
         for (WmWindow *c = m->children; c; c = c->next) {
             if (!is_item(c))
                 continue;
-            wm_set_data(c, MENU_DATA_STYLE, style_of(c) & ~MENU_HILITE);
+            set_style(c, style_of(c) & ~MENU_HILITE);
             GfxRect s2 = {0, 0, 0, 0};
-            wm_send(c, c, MENU_MSG_MEASURE, (intptr_t)&s2, wm_get_data(c, MENU_DATA_ID));
+            wm_send(c, c, MENU_MSG_MEASURE, (intptr_t)&s2, id_of(c));
             if (style & MENU_BAR) {
                 ir.left = x + s2.left;
                 ir.right = ir.left + s2.right - 1;
@@ -393,7 +413,7 @@ static void popup_open(WmWindow *m)
             ir.top = y;
             ir.bottom = y + s2.bottom + s2.top * 2 - 1;
             wm_set_rect(c, &ir);
-            wm_send(c, c, MENU_MSG_DRAW, (intptr_t)&ir, wm_get_data(c, MENU_DATA_ID));
+            wm_send(c, c, MENU_MSG_DRAW, (intptr_t)&ir, id_of(c));
             wm_show(c, true);
             if (!(style & MENU_HORIZONTAL))
                 y += s2.top * 2 + s2.bottom;
@@ -462,7 +482,7 @@ static void mark_item(WmWindow *it, bool on)
         return;
     uint32_t s = style_of(it);
     s = on ? (s | MENU_HILITE) : (s & ~MENU_HILITE);
-    wm_set_data(it, MENU_DATA_STYLE, s);
+    set_style(it, s);
     queue_redraw(it);
 }
 
@@ -621,7 +641,7 @@ void menu_set_checked(WmWindow *item, bool checked)
     if (!is_item(item))
         return;
     uint32_t s = style_of(item);
-    wm_set_data(item, MENU_DATA_STYLE, checked ? (s | MENU_CHECKED) : (s & ~MENU_CHECKED));
+    set_style(item, checked ? (s | MENU_CHECKED) : (s & ~MENU_CHECKED));
     item_draw(item, NULL);
 }
 
@@ -634,7 +654,7 @@ WmWindow *menu_find_item_in(WmWindow *list, uint32_t id)
             if (f)
                 return f;
         }
-        if (is_item(list) && (uint32_t)wm_get_data(list, MENU_DATA_ID) == id)
+        if (is_item(list) && id_of(list) == id)
             return list;
     }
     return NULL;
@@ -659,7 +679,7 @@ static void choose(WmWindow *it)
 {
     WmWindow *bar = menu_bar_of(it);
     WmWindow *owner = bar ? bar->parent : NULL;
-    intptr_t id = wm_get_data(it, MENU_DATA_ID);
+    intptr_t id = id_of(it);
     menu_activate(NULL);
     wm_send(owner, it, WM_MSG_MENU_COMMAND, id, 0);
 }
@@ -884,7 +904,7 @@ intptr_t menu_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
                 flush_redraws();
                 close_all(bar);
             }
-            wm_send(bar ? bar->parent : NULL, w, WM_MSG_MENU_COMMAND, wm_get_data(w, MENU_DATA_ID), 0);
+            wm_send(bar ? bar->parent : NULL, w, WM_MSG_MENU_COMMAND, id_of(w), 0);
         }
         wm_release_capture();
         return 0;

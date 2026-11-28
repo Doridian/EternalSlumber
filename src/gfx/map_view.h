@@ -18,22 +18,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "game/state.h" /* MapObject, GS_MAP_OBJECTS */
 #include "gfx/tile_draw.h"
-
-#define MAP_OBJECTS 63 /* 0x64e5f0[63], 0x17 bytes each; slot 0 unused */
-
-/* A map object (0x17-byte record at 0x64e5f0): a sprite that moves over the
- * map (the "bad things"), covering size x size cells whose objmap byte holds
- * its slot << 2. Only the fields the renderer reads are named. */
-typedef struct MapObject {
-    uint8_t plane; /* +0x00: 0 = free */
-    int8_t x, y;   /* +0x01, +0x02: map cell of its origin */
-    int8_t dx, dy; /* +0x03, +0x04: movement per step */
-    int8_t size;   /* +0x05: footprint (negative while hidden) */
-    uint8_t set;   /* +0x06: tile set slot */
-    uint8_t frame; /* +0x07: entry index - 1 */
-    uint8_t fade;  /* +0x0f: 0..10, cross-fade with the building underneath */
-} MapObject;
 
 /* Logical <-> map cell coordinates for the view's rotation (square maps:
  * the original uses width and height interchangeably here). */
@@ -46,11 +32,15 @@ void map_view_cell_to_screen(const MapView *v, int mx, int my, int *sx, int *sy)
 /* 0x4eb8c9: screen point -> map cell (clamped into the map; the original
  * hard-codes 100 x 100). */
 void map_view_screen_to_cell(const MapView *v, int sx, int sy, int *mx, int *my);
-/* 0x4ebc33: screen rectangle {left, width, top, height} covering cells
- * mx..mx+w-1 x my..my+h-1 (logical extents w along i, h along j), with
- * `extra` pixels (zoom 0) of headroom above for tall sprites. Note the
- * order: {x, w, y, h}. */
-void map_view_cell_rect(const MapView *v, int mx, int my, int w, int h, int32_t out[4]);
+/* 0x4ebc33's result: a screen rectangle as position and size (the
+ * original fills four ints in the order left, width, top, height). */
+typedef struct MapCellRect {
+    int32_t left, width, top, height;
+} MapCellRect;
+/* 0x4ebc33: screen rectangle covering cells mx..mx+w-1 x my..my+h-1
+ * (logical extents w along i, h along j). For more than one cell, callers
+ * take `left - width` as the left edge and twice `width` as the width. */
+MapCellRect map_view_cell_rect(const MapView *v, int mx, int my, int w, int h);
 /* 0x4ebbca: the whole map's pixel bounds at zoom 0 (inclusive). */
 GfxRect map_view_bounds(const MapView *v);
 

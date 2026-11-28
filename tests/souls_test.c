@@ -56,14 +56,14 @@ static void zone_sums(int pl, uint64_t *perm, uint64_t *temp)
             unsigned set = c >> 27;
             const SimCell *s = &p->sim[y * 100 + x];
             if (set == 0) {
-                unsigned ox = s->b[0xa], oy = s->b[0xb];
+                unsigned ox = s->part.origin_x, oy = s->part.origin_y;
                 if (ox >= 100 || oy >= 100)
                     continue;
                 set = p->cells[oy * 100 + ox] >> 27;
             }
             if (set == 14 || set == 15) {
-                *perm += sim_cell_u32(s, 2);
-                *temp += sim_cell_u32(s, 6);
+                *perm += s->zone.perm;
+                *temp += s->zone.temp;
             }
         }
 }
@@ -83,7 +83,7 @@ static int live_road_groups(int pl)
     int n = 0;
     for (int i = 0; i < GS_MAP_CELLS; i++)
         if (p->cells[i] >> 27 == 12) {
-            unsigned g = sim_cell_u32(&p->sim[i], 1) >> 16;
+            unsigned g = p->sim[i].road.group;
             if (g != 0 && g < GS_SOUL_GROUPS && g_state.soul_groups[g].count != 0)
                 n++;
         }
@@ -93,7 +93,7 @@ static int live_road_groups(int pl)
 typedef struct Snap {
     uint32_t pop[4];
     uint64_t perm[4], temp[4];
-    uint32_t gperm, gtemp; /* unk_5bb114 / unk_57e1b4 */
+    uint32_t gperm, gtemp; /* souls_perm / souls_temp */
     uint64_t groups;
 } Snap;
 
@@ -103,8 +103,8 @@ static void snap(Snap *s)
         s->pop[pl] = g_state.plane[pl].stats.population;
         zone_sums(pl, &s->perm[pl], &s->temp[pl]);
     }
-    s->gperm = g_state.unk_5bb114;
-    s->gtemp = g_state.unk_57e1b4;
+    s->gperm = g_state.souls_perm;
+    s->gtemp = g_state.souls_temp;
     s->groups = group_total();
 }
 
@@ -141,18 +141,18 @@ static void phase_arrivals(int pl)
           souls_gate_arrived - in0);
     printf("    %-6s gates: %" PRIu32 " SOULs onto the roads\n", realm_name(pl), souls_gate_arrived - in0);
 
-    uint32_t pool0 = r->unk_7f38;
-    uint32_t left0 = r->unk_7f30;
+    uint32_t pool0 = r->siphoned;
+    uint32_t left0 = r->n_siphons;
     a = b;
     souls_siphon_release();
     snap(&b);
     check_population("siphon release", &a, &b);
     /* The pool is cleared when the last siphon is done; otherwise what the
      * siphons let go is exactly what reached the roads. */
-    if (r->unk_7f38 != 0 || left0 == 0 || pool0 == 0)
-        CHECK(d64(b.groups, a.groups) == (int64_t)(pool0 - r->unk_7f38),
+    if (r->siphoned != 0 || left0 == 0 || pool0 == 0)
+        CHECK(d64(b.groups, a.groups) == (int64_t)(pool0 - r->siphoned),
               "%s siphons: groups +%" PRId64 ", pool -%" PRIu32, realm_name(pl), d64(b.groups, a.groups),
-              pool0 - r->unk_7f38);
+              pool0 - r->siphoned);
     if (b.groups != a.groups)
         printf("    %-6s siphons: %" PRId64 " SOULs onto the roads\n", realm_name(pl), d64(b.groups, a.groups));
 }
@@ -186,7 +186,7 @@ static void phase_flow(int pl, unsigned budget)
     Snap a, b;
     snap(&a);
     SoulsStats s0 = souls_stats;
-    uint32_t lost0 = g_state.unk_626598;
+    uint32_t lost0 = g_state.lost_souls_next;
     int calls = 1;
     while (!souls_flow(budget))
         calls++;
@@ -207,7 +207,7 @@ static void phase_flow(int pl, unsigned budget)
            "), training %" PRIu64 ", Gates %" PRIu64 ", stations %" PRIu64 ", Omnibolges %" PRIu64 ", siphons %" PRIu64
            ", lost %" PRIu64 " (lost_souls %+" PRId32 "), left %" PRIu64 "\n",
            realm_name(pl), calls, in, D(walk_zones), D(to_zones), D(walk_training), D(walk_gates), D(walk_stations),
-           D(walk_omnibolges), D(walk_siphons), D(walk_lost), (int32_t)(g_state.unk_626598 - lost0), D(walk_left));
+           D(walk_omnibolges), D(walk_siphons), D(walk_lost), (int32_t)(g_state.lost_souls_next - lost0), D(walk_left));
 #undef D
 }
 

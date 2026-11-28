@@ -131,8 +131,8 @@ static bool near_road(int x, int y, int r)
     int ox = x, oy = y;
     if (cell_tileset(x, y) == 0) {
         const SimCell *s = sim_cell(x, y);
-        ox = s->b[10];
-        oy = s->b[11];
+        ox = s->part.origin_x;
+        oy = s->part.origin_y;
     }
     int n = (uint8_t)structure_size(ox, oy);
     int x1 = (uint8_t)(ox + n - 1), y0 = (uint8_t)(oy - (n - 1));
@@ -197,7 +197,7 @@ static void guano(Page *p, int x, int y)
 
 static void train_run(Page *p, const char *fmt)
 {
-    snprintf(p->buf, sizeof p->buf, fmt, (int)g_state.unk_5c6678);
+    snprintf(p->buf, sizeof p->buf, fmt, (int)g_state.karma_history_avg);
     line(p, p->buf, false, 0);
 }
 
@@ -266,7 +266,7 @@ static void zone_page(Page *p, int x, int y, unsigned set, unsigned index)
     attacked(p, x, y);
     shaded(p, x, y);
     guano(p, x, y);
-    int w = index < REALM_TILE_TYPES && g_world.tile_info ? g_world.tile_info[index].unk_13 : 0;
+    int w = index < REALM_TILE_TYPES && g_world.tile_info ? g_world.tile_info[index].vibes : 0;
     colors(w < 1 ? RED : WHITE);
     if (hell())
         w = (int8_t)-w;
@@ -288,7 +288,6 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
         return;
     Page pg = {win->surface, 0x15, 0x3f, {0}}, *p = &pg;
     const SimCell *sc = sim_cell(x, y);
-    uint32_t s1 = sim_cell_u32(sc, 1), s5 = sim_cell_u32(sc, 5), s9 = sim_cell_u32(sc, 9), sd = sim_cell_u32(sc, 0xd);
     char num[FMT_NUM_LEN];
     colors(WHITE);
     gfx_font_select(FONT);
@@ -322,7 +321,8 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
         header(
             p,
             g_world.plane == GS_PLANE_HEAVEN ? "This LOVE DOME is" /* 0x663be4 */ : "This OMNIBOLGE is" /* 0x663bf8 */);
-        fullness(p, s5 + s9 + s1, CAP(set5, index), k_populated);
+        fullness(p, sc->omnibolge.released + sc->omnibolge.to_heaven + sc->omnibolge.kept, CAP(set5, index),
+                 k_populated);
         charged(p, x, y);
         vibes(p, x, y);
         road(p, x, y, 3);
@@ -339,9 +339,10 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
         break;
     case 8:
         header(p, "This TRAINING CENTER is" /* 0x6635d4 */);
-        fullness(p, s5, CAP(set8, index), k_populated);
+        fullness(p, sc->training.trained_last, CAP(set8, index), k_populated);
         employing(p, x, y, set);
-        line(p, sd & 0x80 ? "Inactive" /* 0x663614 */ : "Active" /* 0x663620 */, (sd & 0x80) != 0, GFX_TEXT_NOJUSTIFY);
+        line(p, sc->training.accept & SIM_TRAINING_INACTIVE ? "Inactive" /* 0x663614 */ : "Active" /* 0x663620 */,
+             (sc->training.accept & SIM_TRAINING_INACTIVE) != 0, GFX_TEXT_NOJUSTIFY);
         vibes(p, x, y);
         road(p, x, y, 3);
         attacked(p, x, y);
@@ -385,6 +386,7 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
         static const char *const traffic[4] = {"lightly" /* 0x6631dc */, "moderately" /* 0x6631f0 */,
                                                "heavily" /* 0x663204 */, "very heavily" /* 0x66321c */};
         header(p, "This ROAD is" /* 0x66322c */);
+        uint32_t s9 = sc->road.traffic;
         if (s9 == 0)
             snprintf(p->buf, sizeof p->buf, "%s", "untrafficked" /* 0x66323c */);
         else
@@ -409,7 +411,7 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
             "lightly trafficked" /* 0x662fa0 */, "moderately trafficked" /* 0x662fcc */,
             "heavily trafficked" /* 0x662ff8 */, "congested" /* 0x663018 */};
         header(p, "This GATE is" /* 0x663024 */);
-        fullness(p, s5, CAP(set13, index >> 1), traffic);
+        fullness(p, sc->gate.souls_last, CAP(set13, index >> 1), traffic);
         employing(p, x, y, set);
         vibes(p, x, y);
         road(p, x, y, 1);
@@ -427,15 +429,15 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
         train_run(p, "Average Train Run is %d Mega-Cubits" /* 0x663ab4 */);
         employing(p, x, y, set);
         vibes(p, x, y);
-        snprintf(p->buf, sizeof p->buf, "holding up %d pieces of track" /* 0x663bc4 */, (int)(s1 & 0xff));
+        snprintf(p->buf, sizeof p->buf, "holding up %d pieces of track" /* 0x663bc4 */, (int)sc->anchor.rails);
         line(p, p->buf, false, GFX_TEXT_NOJUSTIFY);
         break;
     case 17:
         header(p, "This KARMA STATION is" /* 0x6637a0 */);
-        fullness(p, s5, CAP(set17, (s9 >> 8) & 0xff), k_populated);
+        fullness(p, sc->station.souls_last, CAP(set17, sc->station.spec), k_populated);
         employing(p, x, y, set);
-        line(p, (s9 & 0xff) ? "fully functioning" /* 0x6637f0 */ : "NOT functioning" /* 0x6637e0 */, (s9 & 0xff) == 0,
-             0);
+        line(p, sc->station.rail ? "fully functioning" /* 0x6637f0 */ : "NOT functioning" /* 0x6637e0 */,
+             sc->station.rail == 0, 0);
         train_run(p, "Average Train Run is %d Mega-Cubits" /* 0x663804 */);
         vibes(p, x, y);
         road(p, x, y, 3);
@@ -460,7 +462,7 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
         header(p, "This INFINITUM SIPHON is" /* 0x662b7c */);
         employing(p, x, y, set);
         p->buf[0] = 0;
-        if (s1 == 0) {
+        if (sc->siphon.charge == 0) {
             colors(RED);
             snprintf(p->buf, sizeof p->buf, "%s", "not " /* 0x662bc0 */);
         }
@@ -475,21 +477,21 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
     case 30: {
         header(p, "This LIMBO is" /* 0x663ec0 */);
         uint32_t cap = CAP(set30, index);
-        fullness(p, s5, cap, k_populated);
+        fullness(p, sc->limbo.souls_last, cap, k_populated);
         employing(p, x, y, set);
         uint32_t cap42 = cap * 0x2a;
-        uint8_t pct = (uint8_t)(100 - (uint8_t)(cap42 ? s9 * 100u / cap42 : 0));
-        const uint8_t (*sp)[2] = g_build.special_pos;
+        uint8_t pct = (uint8_t)(100 - (uint8_t)(cap42 ? sc->limbo.served * 100u / cap42 : 0));
+        const CellXY *sp = g_build.special_pos;
         if (hell()) {
-            if ((g_state.unk_638668 >> 8) & 1) {
-                int d = abs((int8_t)sp[8][1] - 1 - (uint8_t)y) + abs((int8_t)sp[8][0] + 1 - (uint8_t)x);
+            if ((g_state.special_sites >> 8) & 1) {
+                int d = abs((int8_t)sp[8].y - 1 - (uint8_t)y) + abs((int8_t)sp[8].x + 1 - (uint8_t)x);
                 if (d <= 11) {
                     pct >>= 1;
                     line(p, "Under the W.O.U.'s influence!" /* 0x663ef8 */, false, 0); /* W.O.U. */
                 }
             }
-        } else if (g_state.unk_638668 & 8) {
-            int d = abs((int8_t)sp[3][0] + 1 - (uint8_t)x) + abs((int8_t)sp[3][1] - 1 - (uint8_t)y);
+        } else if (g_state.special_sites & 8) {
+            int d = abs((int8_t)sp[3].x + 1 - (uint8_t)x) + abs((int8_t)sp[3].y - 1 - (uint8_t)y);
             if (d <= 11) {
                 pct = (uint8_t)(pct << 1);
                 line(p, "Under the C.C.C.'s influence!" /* 0x663f18 */, false, 0); /* C.C.C. */

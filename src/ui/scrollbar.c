@@ -3,8 +3,8 @@
  *
  * A scrollbar is a track window with three part windows; the parts are
  * NOCLIP and are drawn into the track's surface by ctl_scroll_layout. All
- * four share ctl_scroll_proc and have the same extra data layout
- * (CTL_SCROLL_*); KIND tells them apart.
+ * four share ctl_scroll_proc and the same extra data (CtlScroll); `kind`
+ * tells them apart.
  */
 #include <stddef.h>
 
@@ -28,6 +28,15 @@ static int bmp_w(const GfxSurface *s) { return s ? s->width : 0x18; }
 static int bmp_h(const GfxSurface *s) { return s ? s->height : 0x18; }
 static int rect_w(const GfxRect *r) { return r->right - r->left + 1; }
 static int rect_h(const GfxRect *r) { return r->bottom - r->top + 1; }
+
+/* For reading: w's data, or zeros (what the original's wm_get_data gave
+ * for a NULL window). */
+static const CtlScroll *sc(const WmWindow *w)
+{
+    static const CtlScroll none;
+    const CtlScroll *d = ctl_scroll(w);
+    return d ? d : &none;
+}
 
 /* 0x4baca2 */
 void ctl_scroll_set_vbitmaps(GfxSurface *up, GfxSurface *down, GfxSurface *thumb, GfxSurface *track)
@@ -66,7 +75,7 @@ void ctl_scroll_parts(WmWindow *bar, WmWindow **back, WmWindow **fwd, WmWindow *
         *thumb = b->next;
 }
 
-/* 0x4bae38. The original stores each bitmap in the track's data slot 0x0c
+/* 0x4bae38. The original stores each bitmap in the track's `bitmap`
  * in turn (so only the track bitmap remains); kept. */
 void ctl_scroll_set_skin(WmWindow *bar, GfxSurface *back, GfxSurface *fwd, GfxSurface *thumb, GfxSurface *track)
 {
@@ -85,30 +94,33 @@ void ctl_scroll_set_skin(WmWindow *bar, GfxSurface *back, GfxSurface *fwd, GfxSu
         gfx_blit(bar->surface, 0, 0, rect_w(&pf->rect), rect_h(&pf->rect), fwd, 0, 0);
     if (thumb)
         gfx_blit(bar->surface, 0, 0, rect_w(&pt->rect), rect_h(&pt->rect), thumb, 0, 0);
-    wm_set_data(bar, CTL_SCROLL_BITMAP, (intptr_t)track);
+    if (ctl_scroll(bar))
+        ctl_scroll(bar)->bitmap = track;
 }
 
 static WmWindow *new_part(WmWindow *track, GfxRect *r, GfxSurface *bmp, unsigned kind, unsigned style)
 {
-    WmWindow *p = wm_create_window(track, r, ctl_scroll_proc, PART_FLAGS, 0x20);
+    WmWindow *p = wm_create_window(track, r, ctl_scroll_proc, PART_FLAGS, sizeof(CtlScroll));
     if (!p)
         return NULL;
-    wm_set_data(p, CTL_SCROLL_BITMAP, (intptr_t)bmp);
-    wm_set_data(p, CTL_SCROLL_KIND, kind);
-    wm_set_data(p, CTL_SCROLL_STYLE, style);
+    CtlScroll *d = ctl_scroll(p);
+    d->bitmap = bmp;
+    d->kind = kind;
+    d->style = style;
     wm_show(p, true);
     return p;
 }
 
 static WmWindow *new_track(WmWindow *owner, GfxRect *r, GfxSurface *bmp, uint32_t id, unsigned style)
 {
-    WmWindow *t = wm_create_window(owner, r, ctl_scroll_proc, TRACK_FLAGS, 0x20);
+    WmWindow *t = wm_create_window(owner, r, ctl_scroll_proc, TRACK_FLAGS, sizeof(CtlScroll));
     if (!t)
         return NULL;
-    wm_set_data(t, CTL_SCROLL_BITMAP, (intptr_t)bmp);
-    wm_set_data(t, CTL_SCROLL_KIND, CTL_SCROLL_TRACK);
-    wm_set_data(t, CTL_SCROLL_STYLE, style);
-    wm_set_data(t, CTL_SCROLL_ID, id);
+    CtlScroll *d = ctl_scroll(t);
+    d->bitmap = bmp;
+    d->kind = CTL_SCROLL_TRACK;
+    d->style = style;
+    d->id = id;
     return t;
 }
 
@@ -222,16 +234,17 @@ WmWindow *ctl_scroll_create(WmWindow *owner, const GfxRect *r, uint32_t id, unsi
 /* 0x4bb878 */
 void ctl_scroll_set_pos(WmWindow *bar, int pos)
 {
-    if (!bar)
+    CtlScroll *d = ctl_scroll(bar);
+    if (!d)
         return;
-    unsigned style = (unsigned)wm_get_data(bar, CTL_SCROLL_STYLE);
-    int min = (int)wm_get_data(bar, CTL_SCROLL_MIN), max = (int)wm_get_data(bar, CTL_SCROLL_MAX);
+    unsigned style = d->style;
+    int min = d->min, max = d->max;
     int span = max - min;
     if (pos < min)
         pos = min;
     if (pos > max)
         pos = max;
-    wm_set_data(bar, CTL_SCROLL_POS, pos);
+    d->pos = pos;
     WmWindow *back = NULL, *fwd = NULL, *thumb = NULL;
     ctl_scroll_parts(bar, &back, &fwd, &thumb);
     if (!back || !fwd || !thumb)
@@ -262,7 +275,8 @@ void ctl_scroll_set_pos(WmWindow *bar, int pos)
 /* 0x4bba71 */
 void ctl_scroll_set_range(WmWindow *bar, int min, int max)
 {
-    if (!bar)
+    CtlScroll *d = ctl_scroll(bar);
+    if (!d)
         return;
     WmWindow *thumb = NULL;
     ctl_scroll_parts(bar, NULL, NULL, &thumb);
@@ -272,11 +286,11 @@ void ctl_scroll_set_range(WmWindow *bar, int min, int max)
     } else {
         wm_show(thumb, true);
     }
-    wm_set_data(bar, CTL_SCROLL_MIN, min);
-    wm_set_data(bar, CTL_SCROLL_MAX, max);
+    d->min = min;
+    d->max = max;
 }
 
-int ctl_scroll_get_pos(WmWindow *bar) { return (int)wm_get_data(bar, CTL_SCROLL_POS); }
+int ctl_scroll_get_pos(WmWindow *bar) { return sc(bar)->pos; }
 
 /* 0x4bc482 */
 void ctl_scroll_clamp_thumb(WmWindow *bar, GfxRect *r)
@@ -290,7 +304,7 @@ void ctl_scroll_clamp_thumb(WmWindow *bar, GfxRect *r)
     if (!back || !back->next)
         return;
     int w = rect_w(r), h = rect_h(r);
-    if (wm_get_data(back->next, CTL_SCROLL_STYLE) & CTL_SCROLL_VERTICAL) {
+    if (sc(back->next)->style & CTL_SCROLL_VERTICAL) {
         if (r->top < back->rect.bottom + 1)
             r->top = back->rect.bottom + 1;
         if (r->top > fwd->rect.top - h)
@@ -320,7 +334,7 @@ void ctl_scroll_layout(WmWindow *bar, unsigned kind, bool pressed)
         return;
     WmWindow *back = NULL, *fwd = NULL, *thumb = NULL;
     ctl_scroll_parts(bar, &back, &fwd, &thumb);
-    GfxSurface **bmp = (wm_get_data(bar, CTL_SCROLL_STYLE) & CTL_SCROLL_VERTICAL) ? g_vbmp : g_hbmp;
+    GfxSurface **bmp = (sc(bar)->style & CTL_SCROLL_VERTICAL) ? g_vbmp : g_hbmp;
     GfxRect r;
     wm_get_local_rect(bar, &r);
     if (bmp[SB_TRACK])
@@ -348,7 +362,7 @@ static void press_part(WmWindow *part, unsigned kind, bool pressed, bool redraw)
  * by the drag and the track click). */
 static int pos_at(WmWindow *bar, WmWindow *back, WmWindow *fwd, int tw, int th, int at, bool vertical)
 {
-    int min = (int)wm_get_data(bar, CTL_SCROLL_MIN), max = (int)wm_get_data(bar, CTL_SCROLL_MAX);
+    int min = sc(bar)->min, max = sc(bar)->max;
     int travel, off;
     if (vertical) {
         travel = fwd->rect.top - th - back->rect.bottom;
@@ -367,8 +381,8 @@ static int pos_at(WmWindow *bar, WmWindow *back, WmWindow *fwd, int tw, int th, 
 /* 0x4bbb4a */
 intptr_t ctl_scroll_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
 {
-    unsigned kind = (unsigned)wm_get_data(w, CTL_SCROLL_KIND);
-    unsigned style = (unsigned)wm_get_data(w, CTL_SCROLL_STYLE);
+    unsigned kind = sc(w)->kind;
+    unsigned style = sc(w)->style;
     bool vertical = (style & CTL_SCROLL_VERTICAL) != 0;
     WmWindow *owner = NULL;
     if (kind == CTL_SCROLL_TRACK)
@@ -383,7 +397,7 @@ intptr_t ctl_scroll_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
             ctl_scroll_parts(bar, &back, &fwd, NULL);
             if (!back || !fwd)
                 break;
-            int pos = (int)wm_get_data(bar, CTL_SCROLL_POS);
+            int pos = sc(bar)->pos;
             int tw = rect_w(&w->rect), th = rect_h(&w->rect);
             int at = vertical ? w->rect.top + (int)b - g_drag_y : w->rect.left + (int)a - g_drag_x;
             int np = pos_at(bar, back, fwd, tw, th, at, vertical);
@@ -398,7 +412,7 @@ intptr_t ctl_scroll_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
             ctl_scroll_parts(w, &back, &fwd, &thumb);
             if (!back || !fwd || !thumb)
                 break;
-            int pos = (int)wm_get_data(w, CTL_SCROLL_POS);
+            int pos = sc(w)->pos;
             int tw = rect_w(&thumb->rect), th = rect_h(&thumb->rect);
             int at = vertical ? (int)b - (th >> 1) : (int)a - (tw >> 1);
             int np = pos_at(w, back, fwd, tw, th, at, vertical);
@@ -423,8 +437,9 @@ intptr_t ctl_scroll_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
             ctl_repeat_arrow = w;
             ctl_repeat_delay = 5;
             WmWindow *bar = w->parent;
-            int pos = (int)wm_get_data(bar, CTL_SCROLL_POS);
-            wm_set_data(bar, CTL_SCROLL_LAST, pos);
+            int pos = sc(bar)->pos;
+            if (ctl_scroll(bar))
+                ctl_scroll(bar)->last = pos;
             press_part(w, kind, true, true);
             int d = kind == CTL_SCROLL_FWD ? 1 : -1;
             wm_post(owner, bar, vertical ? WM_MSG_VSCROLL : WM_MSG_HSCROLL, pos + d, d);
@@ -452,7 +467,7 @@ intptr_t ctl_scroll_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b)
         if (kind == CTL_SCROLL_TRACK && b) {
             WmWindow *back = NULL, *fwd = NULL;
             for (WmWindow *c = w->children; c; c = c->next) {
-                intptr_t k = wm_get_data(c, CTL_SCROLL_KIND);
+                unsigned k = sc(c)->kind;
                 if (k == CTL_SCROLL_BACK)
                     back = c;
                 else if (k == CTL_SCROLL_FWD)

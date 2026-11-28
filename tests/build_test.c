@@ -80,10 +80,10 @@ static int check_footprints(int pl, const char *what)
                 int n = structure_size(ox, oy);
                 if (pl != GS_PLANE_MIDDLE && oset != 18) {
                     const SimCell *sc = sim_cell(x, y);
-                    if (sc->b[10] != ox || sc->b[11] != oy) {
+                    if (sc->part.origin_x != ox || sc->part.origin_y != oy) {
                         if (bad++ < 5)
                             printf("  %s plane %d (%d,%d): sim origin %d,%d != %d,%d (set %u)\n", what, pl, x, y,
-                                   sc->b[10], sc->b[11], ox, oy, oset);
+                                   sc->part.origin_x, sc->part.origin_y, ox, oy, oset);
                     }
                 }
                 if (pl != GS_PLANE_MIDDLE && (x - ox >= n || oy - y >= n)) {
@@ -137,7 +137,7 @@ static void check_realm(int pl, const char *what)
     Counts c = count(pl);
     CHECK(c.sets[13] == r->n_ports, "%s plane %d: n_ports %u != set-13 cells %d", what, pl, r->n_ports, c.sets[13]);
     for (int i = 0; i < r->n_ports && i < 50; i++) {
-        int x = r->ports[i][0], y = r->ports[i][1];
+        int x = r->ports[i].x, y = r->ports[i].y;
         CHECK(x < GS_MAP_W && y < GS_MAP_H && cell_tileset(x, y) == 13, "%s plane %d: port %d (%d,%d) not set 13",
               what, pl, i, x, y);
     }
@@ -210,7 +210,7 @@ static void build_on_save(int pl, const char *name)
     if (have_port) {
         ok = build_place(13, pl == GS_PLANE_HEAVEN ? 0 : 2, 3, px, py, BUILD_RAW);
         CHECK(ok, "%s plane %d: port not placed", name, pl);
-        CHECK(r->n_ports == n_ports + 1 && r->ports[n_ports][0] == px && r->ports[n_ports][1] == py,
+        CHECK(r->n_ports == n_ports + 1 && r->ports[n_ports].x == px && r->ports[n_ports].y == py,
               "%s plane %d: ports list not updated", name, pl);
     }
     /* a set-8 building (3x3), clicked with the rotation's front corner */
@@ -358,7 +358,7 @@ static void check_new_world(const char *what)
         Counts c = count(pl);
         CHECK(c.sets[10] > 0 && c.sets[2] > 400, "%s plane %d: %d rocks, %d water", what, pl, c.sets[10], c.sets[2]);
         CHECK(c.sets[18] >= 3 && c.sets[18] <= 6, "%s plane %d: %d Karma stations", what, pl, c.sets[18]);
-        CHECK(realm_cur()->n_ports == 0 && realm_cur()->unk_8046 >= 1, "%s plane %d: realm not reset", what, pl);
+        CHECK(realm_cur()->n_ports == 0 && realm_cur()->cost_level >= 1, "%s plane %d: realm not reset", what, pl);
         CHECK(g_world.tile_info[0].base_cost == 500 && g_world.tile_info[0x5b].base_cost == 250,
               "%s plane %d: tile info", what, pl);
         CHECK((cell_get(49, 49) & 8) && (cell_get(50, 50) & 8), "%s plane %d: centre not marked", what, pl);
@@ -508,14 +508,14 @@ static void render_world(const char *out)
     size_t plen = 0;
     uint8_t *praw = load_resource(33, &plen);
     gfx_palette_init();
-    uint8_t *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
+    GfxPalEntry *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
     if (!rgbx) {
         CHECK(0, "no palette resource");
         free(praw);
         return;
     }
     for (int i = 0; i < 256; i++)
-        g_pal[i * 3] = rgbx[i * 4], g_pal[i * 3 + 1] = rgbx[i * 4 + 1], g_pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        g_pal[i * 3] = rgbx[i].r, g_pal[i * 3 + 1] = rgbx[i].g, g_pal[i * 3 + 2] = rgbx[i].b;
     tile_draw_init(1);
     tile_draw_build_tables(rgbx);
     for (int id = 1; id <= 31; id++) {

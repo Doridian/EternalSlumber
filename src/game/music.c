@@ -18,8 +18,8 @@ uint32_t music_current(void) { return g_current; }
 uint32_t music_pick(uint32_t previous)
 {
     uint32_t track = 0;
-    uint8_t bad = g_state.unk_5b2f61; /* 0x5b2f61: Bad Things in progress */
-    if (g_state.unk_5f4cd0[0][0]) /* 0x5f4cd0 */
+    uint8_t bad = g_state.bad_things_active; /* 0x5b2f61: Bad Things in progress */
+    if (g_state.doom_walkers[0].plane)       /* 0x5f4cd0: bankruptcy */
         track = 0x10052;
     else if (bad & 0x80)
         track = 0x10053;

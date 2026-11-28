@@ -74,7 +74,7 @@ ShellHooks shell_hooks;
 
 static WmWindow *g_menu_items[MENU_IDS]; /* 0x646560 */
 static char g_pending_load[1024];        /* 0x65006c (a slot number in the original) */
-static uint8_t *g_palette;               /* 0x638658: the game palette (resource 0x21) */
+static GfxPalEntry *g_palette;           /* 0x638658: the game palette (resource 0x21) */
 static PlatCursor *g_prev_cursor;        /* 0x6464bc */
 static PlatCursor *g_busy_saved;         /* 0x4f301c */
 static unsigned g_last_speed = MENU_SPEED_SLOW; /* 0x650070 */
@@ -568,7 +568,7 @@ void shell_menu_dispatch(WmWindow *item, unsigned id)
         break;
     case MENU_HELPERS:
         if (!menu_is_checked(item)) {
-            if (g_state.unk_5f4cd0[0][0] == 0) {
+            if (g_state.doom_walkers[0].plane == 0) {
                 advisor_show(true);
                 menu_set_checked(item, true);
                 if (shell_ctrl_button(0x1f))
@@ -851,7 +851,7 @@ static void download_slot(void)
     if (!slotdlg_pick(1, "Download a Game", "Download", &slot) ||
         !slotdlg_slot_file(1, (unsigned)slot, path, sizeof path))
         return;
-    SlotInfo info;
+    SaveHeader info;
     file_name(slotdlg_read_info(path, &info) && info.title[0] ? info.title : base_name(path), "alf", file,
               sizeof file);
     if (!plat_download_file(path, file))
@@ -1011,7 +1011,7 @@ static bool load_game(int mode)
 
 static void scenario_box(void)
 {
-    if (g_state.unk_63048c == 0 && g_state.scenario_title[0]) {
+    if (g_state.scenario_pos == 0 && g_state.scenario_title[0]) {
         const char *button = g_state.scenario_button[0] ? g_state.scenario_button : "OK";
         char buttons[96];
         size_t n = strlen(button);

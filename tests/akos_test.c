@@ -159,7 +159,7 @@ static void write_png(const char *name, const uint8_t *pix, int w, int h, int pi
 }
 
 static uint8_t g_game_pal[768]; /* game palette as R,G,B for PNGs */
-static uint8_t *g_rgbx;         /* palette resource 33 as R,G,B,x */
+static GfxPalEntry *g_rgbx;     /* palette resource 33 */
 #define BG 255                  /* painted magenta in PNGs of game surfaces */
 
 static void write_surface(const char *name, const GfxSurface *s)
@@ -238,7 +238,7 @@ static int check_anims(uint32_t id, int slot, int cell_w, int cell_h, int px, in
     GfxSurface *sheet = gfx_surface_create(cell_w * cols, cell_h * (rows ? rows : 1));
     GfxSurface *cell = gfx_surface_create(cell_w, cell_h);
     akos_set_costume(1, slot);
-    uint8_t rgbx[1024];
+    GfxPalEntry rgbx[256];
     gfx_palette_get(rgbx, 0, 256);
     akos_build_remap(1, rgbx, 0xff, 0xff, 0xff);
     for (int an = 0; an < anims; an++) {
@@ -335,7 +335,7 @@ static void render_advisors(int jasper, int aria)
     gfx_fill_rect(win, 0xe, 0x91, 0x11a, 0x46, 0x13);
     gfx_fill_rect(win, 0xe, 0xe, 0x8d, 0x7e, 0x13);
     gfx_fill_rect(win, 0xa1, 0xe, 0x8c, 0x7e, 0x13);
-    uint8_t rgbx[1024];
+    GfxPalEntry rgbx[256];
     gfx_palette_get(rgbx, 0, 256);
     int slots[2] = {jasper, aria}, xs[2] = {0x50, 0xeb};
     for (int i = 0; i < 2; i++) {
@@ -584,7 +584,7 @@ int main(int argc, char **argv)
     size_t plen = 0;
     uint8_t *praw = load_resource(33, &plen);
     gfx_palette_init();
-    uint8_t *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
+    GfxPalEntry *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
     if (!rgbx) {
         fprintf(stderr, "no palette resource 33\n");
         return 1;
@@ -593,7 +593,7 @@ int main(int argc, char **argv)
     gfx_palette_set(rgbx, GFX_PAL_FIRST, GFX_PAL_COUNT);
     gfx_palette_get(rgbx, 0, 256);
     for (int i = 0; i < 256; i++)
-        memcpy(g_game_pal + i * 3, rgbx + i * 4, 3);
+        g_game_pal[i * 3] = rgbx[i].r, g_game_pal[i * 3 + 1] = rgbx[i].g, g_game_pal[i * 3 + 2] = rgbx[i].b;
     g_game_pal[BG * 3] = 255, g_game_pal[BG * 3 + 1] = 0, g_game_pal[BG * 3 + 2] = 255;
     akos_initialize();
 

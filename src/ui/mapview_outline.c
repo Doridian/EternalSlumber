@@ -37,12 +37,19 @@ static void screen_to_cell_raw(const MapView *v, int sx, int sy, int *mx, int *m
         *mx = i, *my = j;
 }
 
-/* 0x467065: clips the segment to r = {x min, x max, y min, y max}; false
- * (and nothing to draw) for horizontal or vertical segments and ones
- * outside */
-static bool clip_line(int *x1, int *y1, int *x2, int *y2, const int r[4])
+typedef struct {
+    int x, y;
+} Point;
+
+typedef struct {
+    int x1, y1, x2, y2;
+} Segment;
+
+/* 0x467065: clips the segment to r (inclusive); false (and nothing to
+ * draw) for horizontal or vertical segments and ones outside */
+static bool clip_line(int *x1, int *y1, int *x2, int *y2, const GfxRect *r)
 {
-    int xmin = r[0], xmax = r[1], ymin = r[2], ymax = r[3];
+    int xmin = r->left, xmax = r->right, ymin = r->top, ymax = r->bottom;
     if (*x2 == *x1 || *y2 == *y1)
         return false;
     bool swap = *x2 < *x1;
@@ -116,63 +123,64 @@ void mapview_outline(GfxSurface *dst, int zoom, int x0, int y0)
     WmWindow *mw = views_main_window();
     if (!v || !mw || !mw->surface)
         return;
-    int seg[5][4];
+    Segment seg[5];
     int nseg = 0, n = 100 >> zoom, s = 2 << zoom;
     int sw = mw->surface->width, sh = mw->surface->height;
     memset(seg, 0, sizeof seg);
 
     /* the window's corners in cells, clipped to the cells shown */
-    int vis[4] = {x0, n + x0 - 1, y0, n + y0 - 1};
-    int pt[5][2];
-    screen_to_cell_raw(v, 0, 0, &pt[0][0], &pt[0][1]);
-    screen_to_cell_raw(v, sw - 1, 0, &pt[1][0], &pt[1][1]);
-    screen_to_cell_raw(v, sw - 1, sh - 1, &pt[2][0], &pt[2][1]);
-    screen_to_cell_raw(v, 0, sh - 1, &pt[3][0], &pt[3][1]);
-    pt[4][0] = pt[0][0], pt[4][1] = pt[0][1];
+    GfxRect vis = {x0, n + x0 - 1, y0, n + y0 - 1};
+    Point pt[5];
+    screen_to_cell_raw(v, 0, 0, &pt[0].x, &pt[0].y);
+    screen_to_cell_raw(v, sw - 1, 0, &pt[1].x, &pt[1].y);
+    screen_to_cell_raw(v, sw - 1, sh - 1, &pt[2].x, &pt[2].y);
+    screen_to_cell_raw(v, 0, sh - 1, &pt[3].x, &pt[3].y);
+    pt[4] = pt[0];
     for (int k = 0; k < 4; k++) {
-        int *g = seg[nseg];
-        g[0] = pt[k][0], g[1] = pt[k][1], g[2] = pt[k + 1][0], g[3] = pt[k + 1][1];
-        if (clip_line(&g[0], &g[1], &g[2], &g[3], vis)) {
-            mapview_cell_pos(g[0], g[1], &g[0], &g[1]);
-            mapview_cell_pos(g[2], g[3], &g[2], &g[3]);
-            gfx_line(dst, g[0], g[2], g[1], g[3], 0xb);
+        Segment *g = &seg[nseg];
+        *g = (Segment){pt[k].x, pt[k].y, pt[k + 1].x, pt[k + 1].y};
+        if (clip_line(&g->x1, &g->y1, &g->x2, &g->y2, &vis)) {
+            mapview_cell_pos(g->x1, g->y1, &g->x1, &g->y1);
+            mapview_cell_pos(g->x2, g->y2, &g->x2, &g->y2);
+            gfx_line(dst, g->x1, g->x2, g->y1, g->y2, 0xb);
             nseg++;
         }
     }
 
     /* the edges of the cells shown, where they cross the main window */
-    int scr[4] = {0, sw - 1, 0, sh - 1};
+    GfxRect scr = {0, sw - 1, 0, sh - 1};
     int wn = v->width >> zoom, hn = v->height >> zoom;
-    map_view_cell_to_screen(v, x0, y0, &pt[0][0], &pt[0][1]);
-    map_view_cell_to_screen(v, x0 + wn - 1, y0, &pt[1][0], &pt[1][1]);
-    map_view_cell_to_screen(v, x0 + wn - 1, y0 + hn - 1, &pt[2][0], &pt[2][1]);
-    map_view_cell_to_screen(v, x0, y0 + hn - 1, &pt[3][0], &pt[3][1]);
+    map_view_cell_to_screen(v, x0, y0, &pt[0].x, &pt[0].y);
+    map_view_cell_to_screen(v, x0 + wn - 1, y0, &pt[1].x, &pt[1].y);
+    map_view_cell_to_screen(v, x0 + wn - 1, y0 + hn - 1, &pt[2].x, &pt[2].y);
+    map_view_cell_to_screen(v, x0, y0 + hn - 1, &pt[3].x, &pt[3].y);
     for (int k = 0; k < 4; k++)
-        pt[k][0] += v->origin_x, pt[k][1] += v->origin_y;
-    pt[4][0] = pt[0][0], pt[4][1] = pt[0][1];
+        pt[k].x += v->origin_x, pt[k].y += v->origin_y;
+    pt[4] = pt[0];
     GfxRect area = {MAPVIEW_MAP_X, n * s + MAPVIEW_MAP_X - 1, MAPVIEW_MAP_Y, n * s + MAPVIEW_MAP_Y - 1};
     for (int k = 0; k < 4; k++) {
-        int a[4] = {pt[k][0], pt[k][1], pt[k + 1][0], pt[k + 1][1]};
-        if (!clip_line(&a[0], &a[1], &a[2], &a[3], scr))
+        Segment a = {pt[k].x, pt[k].y, pt[k + 1].x, pt[k + 1].y};
+        if (!clip_line(&a.x1, &a.y1, &a.x2, &a.y2, &scr))
             continue;
-        int c[2][2];
+        Point end[2] = {{a.x1, a.y1}, {a.x2, a.y2}};
+        Point c[2];
         for (int e = 0; e < 2; e++) {
             int mx, my;
-            map_view_screen_to_cell(v, a[e * 2], a[e * 2 + 1], &mx, &my);
-            mapview_cell_pos((uint8_t)mx, (uint8_t)my, &c[e][0], &c[e][1]);
+            map_view_screen_to_cell(v, end[e].x, end[e].y, &mx, &my);
+            mapview_cell_pos((uint8_t)mx, (uint8_t)my, &c[e].x, &c[e].y);
         }
         /* snap the ends onto the window outline's ends */
         for (int i = 0; i < nseg; i++)
             for (int e = 0; e < 2; e++) {
-                int d1x = abs(c[e][0] - seg[i][0]), d1y = abs(c[e][1] - seg[i][1]);
-                int d2x = abs(c[e][0] - seg[i][2]), d2y = abs(c[e][1] - seg[i][3]);
+                int d1x = abs(c[e].x - seg[i].x1), d1y = abs(c[e].y - seg[i].y1);
+                int d2x = abs(c[e].x - seg[i].x2), d2y = abs(c[e].y - seg[i].y2);
                 if (s < d1x || s < d1y) {
                     if (d2x <= s && d2y <= s)
-                        c[e][0] = seg[i][2], c[e][1] = seg[i][3];
+                        c[e] = (Point){seg[i].x2, seg[i].y2};
                 } else
-                    c[e][0] = seg[i][0], c[e][1] = seg[i][1];
+                    c[e] = (Point){seg[i].x1, seg[i].y1};
             }
-        if (gfx_rect_contains(&area, c[0][0], c[0][1]) && gfx_rect_contains(&area, c[1][0], c[1][1]))
-            gfx_line(dst, c[0][0], c[1][0], c[0][1], c[1][1], 0xb);
+        if (gfx_rect_contains(&area, c[0].x, c[0].y) && gfx_rect_contains(&area, c[1].x, c[1].y))
+            gfx_line(dst, c[0].x, c[1].x, c[0].y, c[1].y, 0xb);
     }
 }

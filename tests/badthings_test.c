@@ -7,7 +7,7 @@
  *   setting on, nothing starts), stepped through the map object block of
  *   game_frame_update and sim_update's real-time timers (speed 0, a fake
  *   clock 500 ms per four frames) until it is over: its bit in
- *   g_state.unk_5b2f61 clears and its objects leave within the frame
+ *   g_state.bad_things_active clears and its objects leave within the frame
  *   budget; the object map stays consistent (CELL_OBJECT exactly where a
  *   count is), and the realm bookkeeping is reported (structure_destroy
  *   with the Bad Things' flags leaves a realm's population a little higher
@@ -158,7 +158,6 @@ static void save_png(const GfxSurface *s, const char *name)
 static TileSet g_sets[32];
 static uint8_t *g_set_data[32];
 static bool g_gfx;
-static MapObject g_mobj[MAP_OBJECTS];
 static MapPlanes g_planes;
 
 static uint8_t *load_resource(uint32_t id, size_t *len)
@@ -185,13 +184,13 @@ static void gfx_setup(void)
     size_t plen = 0;
     uint8_t *praw = load_resource(33, &plen);
     gfx_palette_init();
-    uint8_t *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
+    GfxPalEntry *rgbx = praw ? gfx_palette_load_resource(praw, plen) : NULL;
     if (!rgbx) {
         free(praw);
         return;
     }
     for (int i = 0; i < 256; i++)
-        g_png_pal[i * 3] = rgbx[i * 4], g_png_pal[i * 3 + 1] = rgbx[i * 4 + 1], g_png_pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        g_png_pal[i * 3] = rgbx[i].r, g_png_pal[i * 3 + 1] = rgbx[i].g, g_png_pal[i * 3 + 2] = rgbx[i].b;
     tile_draw_init(1);
     tile_draw_build_tables(rgbx);
     for (int id = 1; id <= 31; id++) {
@@ -220,15 +219,11 @@ static void view_init(MapView *v, GfxSurface *s, int zoom)
     v->flags = MAPVIEW_F_ZONE_DETAIL | MAPVIEW_F_GRID;
     v->clip_w = s->width;
     v->clip_h = s->height;
-    v->objects = g_mobj;
+    v->objects = g_state.objects;
 }
 
 static void sync_view(void)
 {
-    for (int i = 0; i < MAP_OBJECTS; i++) {
-        const MapObjectRec *o = &g_state.objects[i];
-        g_mobj[i] = (MapObject){o->plane, o->x, o->y, o->dx, o->dy, o->size, o->set, o->frame, o->fade};
-    }
     memset(&g_planes, 0, sizeof g_planes);
     map_planes_init(&g_planes);
     for (int pl = 1; pl <= 3; pl++) {
@@ -264,7 +259,7 @@ static void render_object(int set, const char *name)
     if (!g_gfx || !g_out)
         return;
     for (int i = 1; i < GS_MAP_OBJECTS; i++) {
-        const MapObjectRec *o = &g_state.objects[i];
+        const MapObject *o = &g_state.objects[i];
         if (o->set != set || o->plane < 1 || o->plane > 3 || o->x < 0 || o->x > 99 || o->y < 0 || o->y > 99)
             continue;
         sync_view();
@@ -376,8 +371,8 @@ static void step(int t)
         sim_update(0);
         for (int pl = 1; pl <= 3; pl += 2) {
             PlaneStats *r = world_realm(pl);
-            if (r->unk_80fa == 0 && r->unk_80f9 != 0)
-                r->unk_80fb = 0; /* recede now, not years later */
+            if (r->freeze_target == 0 && r->freeze_spread != 0)
+                r->freeze_years = 0; /* recede now, not years later */
         }
     }
 }
@@ -389,7 +384,7 @@ static int run_kind(const char *path, int k, uint32_t seed, bool pictures, uint8
         return -1;
     bad_thing_start(k);
     uint8_t bit = (uint8_t)(1u << k);
-    if (!(g_state.unk_5b2f61 & bit) && !(k == BAD_DISCO && live(0x1b)))
+    if (!(g_state.bad_things_active & bit) && !(k == BAD_DISCO && live(0x1b)))
         return -2;
     int pic = k == BAD_BLUES || k == BAD_FREEZE ? 120 : k == BAD_HANDBASKET || k == BAD_NOSE ? 60 : 24;
     int over = -1;
@@ -412,7 +407,7 @@ static int run_kind(const char *path, int k, uint32_t seed, bool pictures, uint8
                 render_plane(k == BAD_FREEZE ? 1 : 3, name);
             }
         }
-        if (!(g_state.unk_5b2f61 & bit) && (!k_sets[k] || live(k_sets[k]) == 0)) {
+        if (!(g_state.bad_things_active & bit) && (!k_sets[k] || live(k_sets[k]) == 0)) {
             over = t;
             break;
         }
@@ -437,7 +432,7 @@ static void test_save(const char *path)
         g_state.bad_things = 0;
         for (int k = 0; k < BAD_THINGS; k++)
             bad_thing_start(k);
-        CHECK(g_state.unk_5b2f61 == 0, "a Bad Thing started while disabled");
+        CHECK(g_state.bad_things_active == 0, "a Bad Thing started while disabled");
     }
 
     for (int k = 0; k < BAD_THINGS; k++) {
@@ -473,10 +468,10 @@ static void test_save(const char *path)
         CHECK(ok, "save/load mid-disaster: %s", err);
         if (ok) {
             CHECK(memcmp(gs->objects, g_state.objects, sizeof gs->objects) == 0, "map objects differ after load");
-            CHECK(gs->unk_5b2f61 == g_state.unk_5b2f61 &&
-                      memcmp(gs->unk_5bb0b0, g_state.unk_5bb0b0, sizeof gs->unk_5bb0b0) == 0 &&
-                      gs->unk_57e098 == g_state.unk_57e098 && gs->unk_57e09a == g_state.unk_57e09a &&
-                      gs->unk_5bb110 == g_state.unk_5bb110,
+            CHECK(gs->bad_things_active == g_state.bad_things_active &&
+                      memcmp(gs->handbasket_loot, g_state.handbasket_loot, sizeof gs->handbasket_loot) == 0 &&
+                      gs->handbasket_tx == g_state.handbasket_tx && gs->handbasket_ty == g_state.handbasket_ty &&
+                      gs->handbasket_n == g_state.handbasket_n,
                   "Bad Things state differs after load");
         }
         savegame_free(gs);
@@ -487,7 +482,7 @@ static void test_save(const char *path)
     /* the bankruptcy */
     if (load(path, 7)) {
         badthings_bankruptcy();
-        CHECK(g_state.unk_5f4cd0[0][0] == 3, "bankruptcy walker not on Heaven");
+        CHECK(g_state.doom_walkers[0].plane == 3, "bankruptcy walker not on Heaven");
         int burning = 0;
         for (int i = 0; i < 80; i++) {
             badthings_doom_step();
@@ -495,14 +490,14 @@ static void test_save(const char *path)
             if (i == 30) {
                 char name[96];
                 snprintf(name, sizeof name, "%.8s_bankrupt_z1.png", base);
-                render_plane(g_state.unk_5f4cd0[0][0], name);
+                render_plane(g_state.doom_walkers[0].plane, name);
             }
         }
         for (int pl = 1; pl <= 3; pl += 2) {
             world_select_plane(pl);
             for (int y = 0; y < 100; y++)
                 for (int x = 0; x < 100; x++)
-                    burning += cell_tileset(x, y) == 2 && sim_cell(x, y)->b[1] > 0xf4;
+                    burning += cell_tileset(x, y) == 2 && sim_cell(x, y)->water.fire > 0xf4;
         }
         printf("  bankrupt   80 steps, %d cells burning\n", burning);
         check_objmap("bankruptcy");

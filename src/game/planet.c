@@ -270,7 +270,7 @@ void planet_clear_sector(int x, int y, bool full)
     planet_soul_shares(x, y);
     memset(planet_tenet_acc(x, y), 0, 9 * sizeof(int32_t));
     memset(planet_sin_acc(x, y), 0, 7 * sizeof(int32_t));
-    memset(planet_migration(x, y), 0, 2 * sizeof(int32_t));
+    memset(planet_migration(x, y), 0, sizeof(PlanetMigration));
 }
 
 /* 0x4a2437 */
@@ -327,8 +327,8 @@ void planet_summary(void)
             if (s->tech > p->max_tech)
                 p->max_tech = s->tech;
             for (int i = 0; i < 7; i++)
-                if ((int8_t)s->sin[i] <= p->sin_min[i] && p->sin_min_pop[i] < s->pop) {
-                    p->sin_min[i] = (int8_t)s->sin[i];
+                if (s->sin[i] <= p->sin_min[i] && p->sin_min_pop[i] < s->pop) {
+                    p->sin_min[i] = s->sin[i];
                     p->sin_min_x[i] = (uint32_t)x;
                     p->sin_min_y[i] = (uint32_t)y;
                     p->sin_min_pop[i] = s->pop;
@@ -429,7 +429,7 @@ uint32_t planet_sector_deaths(int x, int y)
     if (s->pop == 0)
         return 0;
     uint8_t lust = 0;
-    int8_t chastity = (int8_t)s->sin[4];
+    int8_t chastity = s->sin[4];
     if (chastity < 0) {
         int bd = (int)s->birth_rate - (int)s->death_rate;
         uint32_t c = (uint32_t)(bd < 0 ? -((-bd + 3) >> 2) : bd >> 2); /* arithmetic >> 2 */
@@ -696,7 +696,7 @@ bool planet_sector_step(void)
 {
     PlanetState *ps = &g_state.planet;
     if (ps->sector_row == 0)
-        memset(ps->grid, 0, sizeof ps->grid);
+        memset(ps->migration, 0, sizeof ps->migration);
     int y = ps->sector_row;
     if (y < PLANET_H) {
         for (int x = 0; x < PLANET_W; x++) {
@@ -799,29 +799,29 @@ bool planet_sector_step(void)
                 if (amount == 0)
                     continue;
                 PlanetSector *t = SEC(tx, ty);
-                int32_t *tg = planet_migration(tx, ty);
-                int32_t dest = (int32_t)((uint32_t)tg[0] + t->pop);
+                PlanetMigration *tg = planet_migration(tx, ty);
+                int32_t dest = (int32_t)((uint32_t)tg->people + t->pop);
                 if (dest == 0) {
-                    tg[1] = s->tech;
+                    tg->tech = s->tech;
                     memcpy(t->sin, s->sin, 7);
                     memcpy(t->tenet, s->tenet, 9);
                     memcpy(t->soul_frac, s->soul_frac, 16);
                     memset(planet_sin_acc(tx, ty), 0, 7 * sizeof(int32_t));
                 } else {
-                    if (tg[0] > 0 && amount > ~(uint32_t)tg[0])
-                        amount = ~(uint32_t)tg[0];
+                    if (tg->people > 0 && amount > ~(uint32_t)tg->people)
+                        amount = ~(uint32_t)tg->people;
                     uint32_t v = amount <= ~(uint32_t)dest ? amount : ~(uint32_t)dest;
                     if (v == 0)
                         continue;
                     if (t->tech < s->tech) {
                         int d = s->tech - t->tech;
-                        if (d <= tg[1])
-                            d = tg[1];
-                        tg[1] = d;
+                        if (d <= tg->tech)
+                            d = tg->tech;
+                        tg->tech = d;
                     }
                     int32_t *ta = planet_sin_acc(tx, ty), *sa = planet_sin_acc(x, y);
                     for (int k = 0; k < 7; k++) {
-                        int16_t sd = (int16_t)((int16_t)(int8_t)s->sin[k] - (int16_t)(int8_t)t->sin[k]);
+                        int16_t sd = (int16_t)(s->sin[k] - t->sin[k]);
                         ta[k] = (int32_t)((uint32_t)ta[k] + ((v >> 1) + 1) * (uint32_t)(int32_t)sd);
                         uint32_t share = mul_div_clamp(v, s->pop, (uint32_t)abs(sa[k]));
                         if (sa[k] < 1)
@@ -832,9 +832,9 @@ bool planet_sector_step(void)
                     migrate_tenets(x, y, tx, ty, v);
                     amount = v;
                 }
-                int32_t *sg = planet_migration(x, y);
-                sg[0] = (int32_t)((uint32_t)sg[0] - amount);
-                tg[0] = (int32_t)((uint32_t)tg[0] + amount);
+                PlanetMigration *sg = planet_migration(x, y);
+                sg->people = (int32_t)((uint32_t)sg->people - amount);
+                tg->people = (int32_t)((uint32_t)tg->people + amount);
                 left -= amount;
             }
         next_x:;
@@ -906,11 +906,11 @@ static void apply_sin_shift(int x, int y, uint8_t from, uint8_t to)
     int32_t pop = (int32_t)s->pop;
     for (int i = 0; i < 7; i++) {
         int sh = from < to ? d[i] : -d[i];
-        s->sin[i] = (uint8_t)clampi((int8_t)s->sin[i] + sh, -128, 127);
+        s->sin[i] = (int8_t)clampi(s->sin[i] + sh, -128, 127);
         if (a[i] != 0 && a[i] / pop != 0) {
-            int8_t old = (int8_t)s->sin[i];
+            int8_t old = s->sin[i];
             int8_t c = (int8_t)clampi(old + a[i] / pop, -128, 127);
-            s->sin[i] = (uint8_t)c;
+            s->sin[i] = c;
             a[i] = (int32_t)((uint32_t)a[i] - (uint32_t)pop * (uint32_t)(c - old));
         }
     }
@@ -923,7 +923,7 @@ static void spread_artists(void)
     for (int r = 0; r < ps->n_a; r++) {
         PlanetRecA *a = &ps->rec_a[r];
         for (int i = 0; i < 7; i++) {
-            int16_t v = (int16_t)a->v[i];
+            int16_t v = a->v[i];
             if (v == 0)
                 continue;
             int rx = (int)a->x, ry = (int)a->y;
@@ -935,9 +935,9 @@ static void spread_artists(void)
                     uint8_t d = (uint8_t)planet_distance(rx, ry, xx, yy);
                     if (d > 30)
                         d = 31;
-                    s->sin[i] = (uint8_t)clampi((int8_t)s->sin[i] + v / (1 << d), -128, 127);
+                    s->sin[i] = (int8_t)clampi(s->sin[i] + v / (1 << d), -128, 127);
                 }
-            a->v[i] = (uint16_t)(int16_t)(v / 2);
+            a->v[i] = (int16_t)(v / 2);
         }
     }
     for (int r = 0; r < ps->n_a; r++) {
@@ -969,17 +969,17 @@ static void spread_famous(void)
                 if (d > 30)
                     d = 31;
                 int div = 1 << d;
-                s->tenet[0] = (uint8_t)clampi(s->tenet[0] + (int16_t)((int16_t)b->v[0] / div), 0, 0xff);
+                s->tenet[0] = (uint8_t)clampi(s->tenet[0] + (int16_t)(b->v[0] / div), 0, 0xff);
                 for (int k = 5; k < 9; k++)
-                    s->tenet[k] = (uint8_t)clampi(s->tenet[k] + (int16_t)((int16_t)b->v[k] / div), 0, 0xff);
+                    s->tenet[k] = (uint8_t)clampi(s->tenet[k] + (int16_t)(b->v[k] / div), 0, 0xff);
                 int f = 1;
                 while (f < 5 && b->v[f] == 0)
                     f++;
                 if (f < 5)
-                    planet_add_fate(xx, yy, (unsigned)(int16_t)((int16_t)b->v[f] / div) & 0xff, (unsigned)f);
+                    planet_add_fate(xx, yy, (unsigned)(int16_t)(b->v[f] / div) & 0xff, (unsigned)f);
             }
         for (int k = 0; k < 9; k++)
-            b->v[k] = (uint16_t)(int16_t)((int16_t)b->v[k] / 2);
+            b->v[k] = (int16_t)(b->v[k] / 2);
     }
     for (int r = 0; r < ps->n_b; r++) {
         int k = 0;
@@ -1056,7 +1056,7 @@ bool planet_tech_step(void)
     PlanetState *ps = &g->planet;
     PlanetRuntime *p = &g_planet;
     if (ps->tech_row == 0) {
-        int16_t v = (int16_t)(g->unk_5c6678 - 0xfa);
+        int16_t v = (int16_t)(g->karma_history_avg - 0xfa);
         int sign = v < 0 ? -1 : v != 0;
         ps->coastal_pop = 0;
         memset(ps->sin_sum, 0, sizeof ps->sin_sum);
@@ -1067,16 +1067,16 @@ bool planet_tech_step(void)
             n++;
         p->drift = (int16_t)(sign * n);
     }
-    int16_t delta = (int16_t)(p->drift - (int16_t)ps->belief_drift);
+    int16_t delta = (int16_t)(p->drift - ps->belief_drift);
     int y = ps->tech_row;
     if (y < PLANET_H) {
         for (int x = 0; x < PLANET_W; x++) {
             PlanetSector *s = SEC(x, y);
-            int32_t *mg = planet_migration(x, y);
+            PlanetMigration *mg = planet_migration(x, y);
             apply_tenet_acc(x, y);
-            apply_sin_shift(x, y, s->tech, (uint8_t)(s->tech + mg[1]));
+            apply_sin_shift(x, y, s->tech, (uint8_t)(s->tech + mg->tech));
             planet_set_rates(x, y);
-            s->pop += (uint32_t)mg[0];
+            s->pop += (uint32_t)mg->people;
             uint8_t best = ps->tech_best;
             if (s->pop == 0) {
                 planet_clear_sector(x, y, false);
@@ -1090,7 +1090,7 @@ bool planet_tech_step(void)
                 uint32_t k = s->pop / 1000;
                 if (k != 0) {
                     for (int i = 0; i < 7; i++)
-                        ps->sin_sum[i] += (uint32_t)((int8_t)s->sin[i] * (int32_t)k);
+                        ps->sin_sum[i] = (int32_t)((uint32_t)ps->sin_sum[i] + (uint32_t)(s->sin[i] * (int32_t)k));
                     ps->pop_k += k;
                 }
                 if (planet_is_coastal(x, y))
@@ -1118,7 +1118,7 @@ bool planet_tech_step(void)
                             }
                         }
                     } else {
-                        int room = 14 - s->tech, b = mg[1];
+                        int room = 14 - s->tech, b = mg->tech;
                         s->tech = (uint8_t)(s->tech + (b <= room ? b : room));
                     }
                     best = s->tech > ps->tech_best ? s->tech : ps->tech_best;
@@ -1131,7 +1131,7 @@ bool planet_tech_step(void)
     if (ps->tech_row < 32)
         return false;
     ps->tech_row = 0;
-    ps->belief_drift = (uint16_t)p->drift;
+    ps->belief_drift = p->drift;
     spread_artists();
     spread_famous();
     spread_scientists();
@@ -1139,7 +1139,7 @@ bool planet_tech_step(void)
     if (ps->pop_k < 2)
         ps->pop_k = 1;
     for (int i = 0; i < 7; i++)
-        ps->sin_avg[i] = (uint8_t)(int8_t)((int32_t)ps->sin_sum[i] / (int32_t)ps->pop_k);
+        ps->sin_avg[i] = (int8_t)(ps->sin_sum[i] / (int32_t)ps->pop_k);
     view_refresh(false);
     return true;
 }
@@ -1184,7 +1184,7 @@ static unsigned pick_disaster(int x, int y)
     while ((k = (uint8_t)(n - 1)) != 0) {
         uint16_t r = (uint16_t)rand_range(0, (int16_t)total);
         uint16_t w;
-        int peace = (int8_t)s->sin[5];
+        int peace = s->sin[5];
         if (list[k] < 3 || list[k] > 8)
             w = 20;
         else if (peace < 0)
@@ -1298,7 +1298,7 @@ uint32_t planet_year(unsigned forced)
         ps->disaster_year + (uint32_t)rand_range(-10, 10) + 100 <= g->year) {
         /* the planet's sins (envy 0? greed 1, wrath 5) invite wars */
         int w = 0;
-        int a1 = (int8_t)ps->sin_avg[1], a0 = (int8_t)ps->sin_avg[0], a5 = (int8_t)ps->sin_avg[5];
+        int a1 = ps->sin_avg[1], a0 = ps->sin_avg[0], a5 = ps->sin_avg[5];
         if (a1 < -31)
             w = -(a1 / 12);
         else if (a1 > 31)
@@ -1504,7 +1504,7 @@ void planet_flood(void)
     for (int k = 0; k < 7; k++) {
         int a = rand_range(0, 32);
         int b = rand_range(0, 32);
-        s->sin[k] = (uint8_t)(a + b);
+        s->sin[k] = (int8_t)(a + b);
     }
     static const uint8_t k_tenets[9] = {0xff, 0, 0xff, 0, 0, 0x80, 0x7f, 0x80, 0x7f};
     s->flags &= 0x7f;

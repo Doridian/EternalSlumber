@@ -38,6 +38,34 @@ static int g_fade_started_flag;                     /* 0x55f280 */
 #define ZLIST(p) ((ImuseNode **)(void *)(p))
 #define ZNEXT(z) ((ImuseZone *)(z)->node.next)
 
+/* The converted MAP: a chunk header, then events, each a chunk whose
+ * payload starts with the audio offset it applies to. Byte offsets: */
+enum {
+    MAP_TAG = 0,      /* 'MAP ' */
+    MAP_SIZE = 4,     /* bytes after the header */
+    MAP_EVENTS = 8,   /* the first event (FRMT) */
+    EV_TAG = 0,       /* FRMT, REGN, JUMP, TEXT, ... */
+    EV_SIZE = 4,      /* bytes after the chunk header */
+    EV_HEADER = 8,
+    EV_OFFSET = 8,    /* audio offset of the event (a JUMP's hook offset) */
+    EV_REGN_LEN = 12, /* REGN: audio bytes in the region */
+    EV_JUMP_DEST = 12,
+    EV_JUMP_HOOK = 16,
+    EV_JUMP_FADE = 20,
+    EV_TEXT_STR = 12, /* TEXT: the NUL-terminated marker */
+    EV_FRMT_BITS = 16, /* FRMT: word size */
+    EV_FRMT_RATE = 20,
+    EV_FRMT_CHANNELS = 24,
+};
+
+/* A sound file: an 'IMUS' chunk holding the (big-endian) 'MAP ' chunk and
+ * then the 'DATA' chunk with the audio. */
+enum {
+    IMUS_MAP = 8,        /* the MAP chunk */
+    IMUS_MAP_SIZE = 12,  /* its size field */
+    IMUS_HEADERS = 0x18, /* IMUS, MAP and DATA chunk headers: audio = map size + this */
+};
+
 /* Native int32 access into the converted map (TEXT strings can leave later
  * events unaligned). */
 static int32_t mget(const uint8_t *map, int32_t off)
@@ -260,26 +288,26 @@ static int convert_map(const uint8_t *src, uint8_t *dst)
         imuse_log("ERR: ConvertMap() got bogus map...\n");
         return IMUSE_ERR;
     }
-    uint32_t size = imuse_read_be32(src + 4);
-    uint32_t total = size + 8;
+    uint32_t size = imuse_read_be32(src + MAP_SIZE);
+    uint32_t total = size + MAP_EVENTS;
     if (total > IMUSE_MAP_SIZE) {
         imuse_log("ERR: MAP TOO BIG (%lu)...\n", (unsigned long)total);
         return IMUSE_ERR;
     }
     memcpy(dst, src, total);
-    mset(dst, 0, (int32_t)imuse_read_be32(dst));
-    mset(dst, 4, (int32_t)imuse_read_be32(dst + 4));
-    uint32_t p = 8;
+    mset(dst, MAP_TAG, (int32_t)imuse_read_be32(dst + MAP_TAG));
+    mset(dst, MAP_SIZE, (int32_t)imuse_read_be32(dst + MAP_SIZE));
+    uint32_t p = MAP_EVENTS;
     while (p < total) {
-        if (p + 8 > total) {
+        if (p + EV_HEADER > total) {
             imuse_log("ERR: ConvertMap() converted wrong amount...\n");
             return IMUSE_ERR;
         }
-        uint32_t tag = imuse_read_be32(dst + p);
-        uint32_t len = imuse_read_be32(dst + p + 4);
-        mset(dst, (int32_t)p, (int32_t)tag);
-        mset(dst, (int32_t)p + 4, (int32_t)len);
-        p += 8;
+        uint32_t tag = imuse_read_be32(dst + p + EV_TAG);
+        uint32_t len = imuse_read_be32(dst + p + EV_SIZE);
+        mset(dst, (int32_t)p + EV_TAG, (int32_t)tag);
+        mset(dst, (int32_t)p + EV_SIZE, (int32_t)len);
+        p += EV_HEADER;
         if (tag == TAG_TEXT) {
             /* offset, then the string; the walk skips past its NUL */
             mset(dst, (int32_t)p, (int32_t)imuse_read_be32(dst + p));
@@ -301,8 +329,11 @@ static int convert_map(const uint8_t *src, uint8_t *dst)
 
 static int32_t map_end(const uint8_t *map)
 {
-    return mget(map, 4) + 8;
+    return mget(map, MAP_SIZE) + MAP_EVENTS;
 }
+
+/* The event after the one at e. */
+static int32_t next_event(const uint8_t *map, int32_t e) { return e + mget(map, e + EV_SIZE) + EV_HEADER; }
 
 /* 0x4e0220: the event at offset (prev < 0: the first one; else the one
  * after prev, which must also be at offset). -1 if none. */
@@ -310,18 +341,18 @@ static int32_t next_map_event(const uint8_t *map, int32_t offset, int32_t prev)
 {
     int32_t end = map_end(map);
     if (prev < 0) {
-        for (int32_t e = 8; e < end; e += mget(map, e + 4) + 8)
-            if (mget(map, e + 8) == offset)
+        for (int32_t e = MAP_EVENTS; e < end; e = next_event(map, e))
+            if (mget(map, e + EV_OFFSET) == offset)
                 return e;
         imuse_log("ERR: GetNextMapEvent() couldn't find event at offset %lu...\n", (unsigned long)offset);
         return -1;
     }
-    int32_t e = prev + mget(map, prev + 4) + 8;
+    int32_t e = next_event(map, prev);
     if (e >= end) {
         imuse_log("ERR: GetNextMapEvent() map overrun...\n");
         return -1;
     }
-    if (mget(map, e + 8) != offset) {
+    if (mget(map, e + EV_OFFSET) != offset) {
         imuse_log("ERR: GetNextMapEvent() no more events at offset %lu...\n", (unsigned long)offset);
         return -1;
     }
@@ -333,10 +364,10 @@ static int32_t next_map_event(const uint8_t *map, int32_t offset, int32_t prev)
 static int32_t find_jump(const uint8_t *map, const ImuseZone *z, int *hook)
 {
     int32_t end = map_end(map);
-    for (int32_t e = 8; e < end; e += mget(map, e + 4) + 8) {
-        uint32_t at = (uint32_t)mget(map, e + 8);
-        if ((uint32_t)mget(map, e) == TAG_JUMP && (uint32_t)z->offset < at &&
-            at <= (uint32_t)(z->size + z->offset) && check_hook(hook, mget(map, e + 16)) == 0)
+    for (int32_t e = MAP_EVENTS; e < end; e = next_event(map, e)) {
+        uint32_t at = (uint32_t)mget(map, e + EV_OFFSET);
+        if ((uint32_t)mget(map, e + EV_TAG) == TAG_JUMP && (uint32_t)z->offset < at &&
+            at <= (uint32_t)(z->size + z->offset) && check_hook(hook, mget(map, e + EV_JUMP_HOOK)) == 0)
             return e;
     }
     return -1;
@@ -359,8 +390,8 @@ static int32_t zone_start(const ImuseDispatch *d, const ImuseZone *z)
 static void prepare_to_jump(ImuseDispatch *d, ImuseZone *z, int32_t ev, int force)
 {
     const uint8_t *map = d->map;
-    int32_t hook_at = mget(map, ev + 8);
-    int32_t dest = mget(map, ev + 12);
+    int32_t hook_at = mget(map, ev + EV_OFFSET);
+    int32_t dest = mget(map, ev + EV_JUMP_DEST);
     ImuseZone *nz = ZNEXT(z);
     if (z->offset + z->size == hook_at && nz) {
         if (!nz->fade_flag) {
@@ -370,7 +401,7 @@ static void prepare_to_jump(ImuseDispatch *d, ImuseZone *z, int32_t ev, int forc
             return;
         }
     }
-    int32_t fade_size = (int32_t)get_fade_size(d, mget(map, ev + 20));
+    int32_t fade_size = (int32_t)get_fade_size(d, mget(map, ev + EV_JUMP_FADE));
     if (!force && (uint32_t)((hook_at - z->offset) + fade_size) > (uint32_t)z->size)
         return;
     int32_t keep = (z->offset - hook_at) + z->size;
@@ -465,7 +496,7 @@ void dispatch_predict_all_streams(void)
 /* 0x4dfcf0: loads and converts the MAP once. -3 = stream not loaded yet. */
 static int get_map(ImuseDispatch *d)
 {
-    if (mget(d->map, 0) == (int32_t)TAG_MAP)
+    if (mget(d->map, MAP_TAG) == (int32_t)TAG_MAP)
         return 0;
     if (d->current_offset != 0) {
         imuse_log("ERR: GetMap found offset but no map...\n");
@@ -477,11 +508,11 @@ static int get_map(ImuseDispatch *d)
             imuse_log("ERR: ConvertMap() failed...\n");
             return IMUSE_ERR;
         }
-        if ((uint32_t)mget(d->map, 8) != TAG_FRMT) {
+        if ((uint32_t)mget(d->map, MAP_EVENTS + EV_TAG) != TAG_FRMT) {
             imuse_log("ERR: expected 'FRMT' at start of map...\n");
             return IMUSE_ERR;
         }
-        d->current_offset = mget(d->map, 16);
+        d->current_offset = mget(d->map, MAP_EVENTS + EV_OFFSET);
         if (d->stream) {
             if (streamer_avail(d->stream) != 0) {
                 imuse_log("ERR: GetMap() expected empty stream buf...\n");
@@ -508,17 +539,17 @@ static int get_map(ImuseDispatch *d)
             imuse_log("ERR: GetMap() couldn't get sound addr...\n");
             return IMUSE_ERR;
         }
-        if (imuse_read_be32(p) == TAG_IMUS && imuse_read_be32(p + 8) == TAG_MAP) {
-            d->current_offset = (int32_t)imuse_read_be32(p + 12) + 0x18;
-            if (convert_map(p + 8, d->map) != 0) {
+        if (imuse_read_be32(p) == TAG_IMUS && imuse_read_be32(p + IMUS_MAP) == TAG_MAP) {
+            d->current_offset = (int32_t)imuse_read_be32(p + IMUS_MAP_SIZE) + IMUS_HEADERS;
+            if (convert_map(p + IMUS_MAP, d->map) != 0) {
                 imuse_log("ERR: ConvertMap() failed...\n");
                 return IMUSE_ERR;
             }
-            if ((uint32_t)mget(d->map, 8) != TAG_FRMT) {
+            if ((uint32_t)mget(d->map, MAP_EVENTS + EV_TAG) != TAG_FRMT) {
                 imuse_log("ERR: expected 'FRMT' at start of map...\n");
                 return IMUSE_ERR;
             }
-            if (mget(d->map, 16) != d->current_offset) {
+            if (mget(d->map, MAP_EVENTS + EV_OFFSET) != d->current_offset) {
                 imuse_log("ERR: GetMap() expected data to follow map...\n");
                 return IMUSE_ERR;
             }
@@ -527,11 +558,11 @@ static int get_map(ImuseDispatch *d)
         imuse_log("ERR: unrecognized file format in sound...\n");
         return IMUSE_ERR;
     }
-    const uint8_t *hdr = streamer_view(d->stream, 0, 0x10);
+    const uint8_t *hdr = streamer_view(d->stream, 0, IMUS_MAP_SIZE + 4);
     if (!hdr)
         return IMUSE_ERR_NOT_READY;
-    if (imuse_read_be32(hdr) == TAG_IMUS && imuse_read_be32(hdr + 8) == TAG_MAP) {
-        int32_t size = (int32_t)imuse_read_be32(hdr + 12) + 0x18;
+    if (imuse_read_be32(hdr) == TAG_IMUS && imuse_read_be32(hdr + IMUS_MAP) == TAG_MAP) {
+        int32_t size = (int32_t)imuse_read_be32(hdr + IMUS_MAP_SIZE) + IMUS_HEADERS;
         if (!streamer_view(d->stream, 0, size))
             return IMUSE_ERR_NOT_READY;
         const uint8_t *p = streamer_read(d->stream, size);
@@ -540,15 +571,15 @@ static int get_map(ImuseDispatch *d)
             return IMUSE_ERR;
         }
         d->current_offset = size;
-        if (convert_map(p + 8, d->map) != 0) {
+        if (convert_map(p + IMUS_MAP, d->map) != 0) {
             imuse_log("ERR: ConvertMap() failed...\n");
             return IMUSE_ERR;
         }
-        if ((uint32_t)mget(d->map, 8) != TAG_FRMT) {
+        if ((uint32_t)mget(d->map, MAP_EVENTS + EV_TAG) != TAG_FRMT) {
             imuse_log("ERR: expected 'FRMT' at start of map...\n");
             return IMUSE_ERR;
         }
-        if (mget(d->map, 16) != d->current_offset) {
+        if (mget(d->map, MAP_EVENTS + EV_OFFSET) != d->current_offset) {
             imuse_log("ERR: GetMap() expected data to follow map...\n");
             return IMUSE_ERR;
         }
@@ -588,32 +619,32 @@ static int navigate(ImuseDispatch *d)
                 imuse_log("ERR: no more map events at offset %lx...\n", (unsigned long)d->current_offset);
                 return IMUSE_ERR;
             }
-            uint32_t tag = (uint32_t)mget(d->map, ev);
+            uint32_t tag = (uint32_t)mget(d->map, ev + EV_TAG);
             if (tag == TAG_REGN) {
-                if (d->current_offset == mget(d->map, ev + 8)) {
-                    d->audio_remaining = mget(d->map, ev + 12);
+                if (d->current_offset == mget(d->map, ev + EV_OFFSET)) {
+                    d->audio_remaining = mget(d->map, ev + EV_REGN_LEN);
                     return 0;
                 }
                 imuse_log("ERR: region offset %lu != currentOffset %lu...\n",
-                          (unsigned long)mget(d->map, ev + 8), (unsigned long)d->current_offset);
+                          (unsigned long)mget(d->map, ev + EV_OFFSET), (unsigned long)d->current_offset);
                 return IMUSE_ERR;
             }
             if (tag == TAG_STOP)
                 return IMUSE_ERR;
             if (tag == TAG_TEXT) {
-                triggers_process_marker(d->track->sound, (const char *)d->map + ev + 12);
+                triggers_process_marker(d->track->sound, (const char *)d->map + ev + EV_TEXT_STR);
                 if (d->audio_remaining != 0)
                     return 0; /* a trigger switched the stream */
                 continue;
             }
             if (tag == TAG_FRMT) {
-                d->word_size = mget(d->map, ev + 16);
-                d->sample_rate = mget(d->map, ev + 20);
-                d->channel_count = mget(d->map, ev + 24);
+                d->word_size = mget(d->map, ev + EV_FRMT_BITS);
+                d->sample_rate = mget(d->map, ev + EV_FRMT_RATE);
+                d->channel_count = mget(d->map, ev + EV_FRMT_CHANNELS);
                 continue;
             }
             if (tag == TAG_JUMP) {
-                if (check_hook(&d->track->jump_hook, mget(d->map, ev + 16)) != 0)
+                if (check_hook(&d->track->jump_hook, mget(d->map, ev + EV_JUMP_HOOK)) != 0)
                     continue;
                 break;
             }
@@ -621,7 +652,7 @@ static int navigate(ImuseDispatch *d)
             return IMUSE_ERR;
         }
         /* take the jump */
-        d->current_offset = mget(d->map, ev + 12);
+        d->current_offset = mget(d->map, ev + EV_JUMP_DEST);
         if (d->stream) {
             if (d->zones->size != 0 || !ZNEXT(d->zones)) {
                 imuse_log("ERR: failed to prepare for jump...\n");

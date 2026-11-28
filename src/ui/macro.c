@@ -59,7 +59,7 @@ uint32_t macro_cost(void) { return g_cost; }
 
 static void apply_realm(int plane, unsigned set, unsigned mask, bool commit, int *n)
 {
-    uint32_t rate = g_state.unk_630430;
+    uint32_t rate = g_state.soul_rate;
     views_select_plane(plane);
     for (int x = 0; x < GS_MAP_W; x++)
         for (int y = 0; y < GS_MAP_H; y++) {
@@ -82,24 +82,24 @@ static void apply_realm(int plane, unsigned set, unsigned mask, bool commit, int
             SimCell *s = sim_cell(x, y);
             if (!g_set.auto_bal) {
                 if (g_set.manual) {
-                    s->b[0x10] = g_set.focus;
-                    s->b[0xf] = (uint8_t)~g_set.focus;
+                    s->zone.perm_focus = g_set.focus;
+                    s->zone.temp_focus = (uint8_t)~g_set.focus;
                 }
             } else {
                 uint32_t temp = realm_building_temp(x, y), pop = realm_building_pop(x, y);
                 if (pop == 0) {
-                    s->b[0x10] = 0x80;
-                    s->b[0xf] = 0x80;
+                    s->zone.perm_focus = 0x80;
+                    s->zone.temp_focus = 0x80;
                 } else {
                     uint8_t c = (uint8_t)mul_div_clamp(temp, pop, 0xff);
-                    s->b[0x10] = (uint8_t)~c;
-                    s->b[0xf] = c;
+                    s->zone.perm_focus = (uint8_t)~c;
+                    s->zone.temp_focus = c;
                 }
             }
             if (g_set.lock)
-                s->b[0xe] |= 0x80;
+                s->zone.lock |= SIM_ZONE_LOCKED;
             if (g_set.unlock)
-                s->b[0xe] &= 0x7f;
+                s->zone.lock &= (uint8_t)~SIM_ZONE_LOCKED;
         }
 }
 

@@ -29,6 +29,8 @@
 #include "ui/region.h"
 #include "ui/wm.h"
 
+#include "test_keys.h"
+
 #define W 640
 #define H 480
 
@@ -62,7 +64,7 @@ static bool write_ppm(const char *prefix, const char *name)
     char path[1024];
     snprintf(path, sizeof path, "%s_%s.ppm", prefix, name);
     const GfxSurface *scr = gfx_screen();
-    uint8_t pal[256 * 4];
+    GfxPalEntry pal[256];
     gfx_palette_get(pal, 0, 256);
     FILE *f = fopen(path, "wb");
     if (!f)
@@ -70,10 +72,10 @@ static bool write_ppm(const char *prefix, const char *name)
     fprintf(f, "P6\n%d %d\n255\n", scr->width, scr->height);
     for (int y = 0; y < scr->height; y++)
         for (int x = 0; x < scr->width; x++) {
-            const uint8_t *c = pal + scr->pixels[(size_t)y * scr->stride + x] * 4;
-            fputc(c[0], f);
-            fputc(c[1], f);
-            fputc(c[2], f);
+            const GfxPalEntry *c = &pal[scr->pixels[(size_t)y * scr->stride + x]];
+            fputc(c->r, f);
+            fputc(c->g, f);
+            fputc(c->b, f);
         }
     return fclose(f) == 0;
 }
@@ -101,36 +103,6 @@ static void centre_of(const WmWindow *w, int *x, int *y)
     *y = (w->rect.top + w->rect.bottom) / 2;
     if (w->parent)
         wm_point_to_screen(w->parent, x, y);
-}
-
-/* the keyboard queue behind wm_hooks.key_poll */
-typedef struct {
-    int type, key, ch;
-} Key;
-static Key g_keys[64];
-static int g_key_r, g_key_w;
-
-static bool key_poll(int *type, int *key, int *ch)
-{
-    if (g_key_r == g_key_w)
-        return false;
-    *type = g_keys[g_key_r].type;
-    *key = g_keys[g_key_r].key;
-    *ch = g_keys[g_key_r].ch;
-    g_key_r = (g_key_r + 1) % 64;
-    return true;
-}
-
-static void push_key(int type, int key, int ch)
-{
-    g_keys[g_key_w] = (Key){type, key, ch};
-    g_key_w = (g_key_w + 1) % 64;
-}
-
-static void key_tap(int vk, int ch)
-{
-    push_key(WM_KEY_DOWN, vk, ch);
-    push_key(WM_KEY_UP, vk, ch);
 }
 
 static void type_text(const char *s)
@@ -267,7 +239,7 @@ int main(int argc, char **argv)
 
     long len = 0;
     uint8_t *raw = read_resource(33, &len);
-    uint8_t *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
+    GfxPalEntry *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
     free(raw);
     CHECK(pal != NULL);
     if (pal)
@@ -357,7 +329,7 @@ int main(int argc, char **argv)
     mouse_move(lx, ly);
     pump(2);
     CHECK(menu_hot_item() == it_load);
-    CHECK(wm_get_data(it_load, MENU_DATA_STYLE) & MENU_HILITE);
+    CHECK(menu_data(it_load)->style & MENU_HILITE);
     /* highlighted: brightened through the highlight remap */
     CHECK(shows(fm, lx, ly));
     CHECK(spx(lx, ly) == gfx_palette_highlight()[before] || spx(lx, ly) != before);
@@ -558,7 +530,7 @@ int main(int argc, char **argv)
         CHECK(whites > 40);
     }
     wm_send(field, field, CTL_TEXT_MSG_SET, (intptr_t)"Replaced", 0);
-    CHECK(strcmp(ctl_text_get(field), "Replaced") == 0 && wm_get_data(field, CTL_TEXT_LEN) == 8);
+    CHECK(strcmp(ctl_text_get(field), "Replaced") == 0 && ctl_text(field)->len == 8);
 
     /* the text viewer */
     GfxRect vr = {200, 349, 10, 150};
@@ -574,7 +546,7 @@ int main(int argc, char **argv)
                           "is possible at all.",
                 0);
         wm_send(view, view, CTL_VIEW_REDRAW, 0, 0);
-        CHECK(wm_get_data(view, 0x24) > 8);
+        CHECK(ctl_view(view)->count > 8);
         WmWindow *vfwd = NULL;
         ctl_scroll_parts(view->vscroll, NULL, &vfwd, NULL);
         if (vfwd) {
@@ -585,7 +557,7 @@ int main(int argc, char **argv)
             click(x, y);
             pump(4);
         }
-        CHECK(wm_get_data(view, 0x20) == 2);
+        CHECK(ctl_view(view)->top == 2);
     }
     gfx_present();
     if (!write_ppm(argv[3], "widgets"))

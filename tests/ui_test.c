@@ -55,7 +55,7 @@ static uint8_t *read_resource(uint32_t id, long *len)
 static bool write_ppm(const char *path)
 {
     const GfxSurface *scr = gfx_screen();
-    uint8_t pal[256 * 4];
+    GfxPalEntry pal[256];
     gfx_palette_get(pal, 0, 256);
     FILE *f = fopen(path, "wb");
     if (!f)
@@ -63,10 +63,10 @@ static bool write_ppm(const char *path)
     fprintf(f, "P6\n%d %d\n255\n", scr->width, scr->height);
     for (int y = 0; y < scr->height; y++)
         for (int x = 0; x < scr->width; x++) {
-            const uint8_t *c = pal + scr->pixels[(size_t)y * scr->stride + x] * 4;
-            fputc(c[0], f);
-            fputc(c[1], f);
-            fputc(c[2], f);
+            const GfxPalEntry *c = &pal[scr->pixels[(size_t)y * scr->stride + x]];
+            fputc(c->r, f);
+            fputc(c->g, f);
+            fputc(c->b, f);
         }
     return fclose(f) == 0;
 }
@@ -149,7 +149,7 @@ int main(int argc, char **argv)
 
     long len = 0;
     uint8_t *raw = read_resource(33, &len);
-    uint8_t *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
+    GfxPalEntry *pal = raw ? gfx_palette_load_resource(raw, (size_t)len) : NULL;
     free(raw);
     CHECK(pal != NULL);
     if (pal)

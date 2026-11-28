@@ -23,12 +23,12 @@ void cfg_set_defaults(AlConfig *cfg)
     memset(cfg, 0, sizeof(*cfg));
     cfg->heap_size = 0x400000;
     cfg->sound_enabled = true;
-    cfg->music_stream[0] = 0x32000; /* 204800 */
-    cfg->music_stream[1] = 0x25800; /* 153600 */
-    cfg->music_stream[2] = 0x8000;  /* 32768 */
-    cfg->voice_stream[0] = 0x10400; /* 66560 */
-    cfg->voice_stream[1] = 0xc000;  /* 49152 */
-    cfg->voice_stream[2] = 0x5800;  /* 22528 */
+    cfg->music_stream.size = 0x32000;     /* 204800 */
+    cfg->music_stream.critical = 0x25800; /* 153600 */
+    cfg->music_stream.load = 0x8000;      /* 32768 */
+    cfg->voice_stream.size = 0x10400;     /* 66560 */
+    cfg->voice_stream.critical = 0xc000;  /* 49152 */
+    cfg->voice_stream.load = 0x5800;      /* 22528 */
     cfg->mixer_channels = 8;
     cfg->resolution_max = true;
     cfg->display_mode = DI_MODE_FULLSCREEN;
@@ -115,10 +115,10 @@ void cfg_read_sound(AlConfig *cfg)
     cfg->sound_enabled = true;
     v = ini_get_string(NULL, 0, "Music stream");
     if (v)
-        sscanf(v, "%d, %d, %d", &cfg->music_stream[0], &cfg->music_stream[1], &cfg->music_stream[2]);
+        sscanf(v, "%d, %d, %d", &cfg->music_stream.size, &cfg->music_stream.critical, &cfg->music_stream.load);
     v = ini_get_string(NULL, 0, "Voice stream");
     if (v)
-        sscanf(v, "%d, %d, %d", &cfg->voice_stream[0], &cfg->voice_stream[1], &cfg->voice_stream[2]);
+        sscanf(v, "%d, %d, %d", &cfg->voice_stream.size, &cfg->voice_stream.critical, &cfg->voice_stream.load);
     cfg->mixer_channels = 8;
     v = ini_get_string(NULL, 0, "Mixer channels");
     if (v)

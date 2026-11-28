@@ -31,6 +31,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "game/state.h" /* SaveHeader */
 #include "gfx/surface.h"
 #include "ui/wm.h"
 
@@ -67,15 +68,10 @@ WmWindow *slotdlg_text(void);
  * `out` then holds the save folder's path. */
 bool slotdlg_slot_file(int mode, unsigned slot, char *out, size_t n);
 
-/* The header fields the dialogs read from a save (0x480a10 / 0x47fff4). */
-typedef struct SlotInfo {
-    int version;
-    uint32_t timestamp, year;
-    uint16_t difficulty; /* 1 when the version has none */
-    char title[256];
-    uint32_t thumb_w, thumb_h; /* 0 if none */
-} SlotInfo;
-bool slotdlg_read_info(const char *path, SlotInfo *info);
+/* The header of a save as the dialogs read it (0x480a10 / 0x47fff4):
+ * everything up to the thumbnail's size; difficulty is 1 and the thumbnail
+ * size 0 when the version has none, thumb stays NULL. */
+bool slotdlg_read_info(const char *path, SaveHeader *info);
 
 /* 0x47fdc6, pure: shrinks src's rectangle `from` into dst's rectangle
  * `to`, each pixel the majority of its sample and the samples left and

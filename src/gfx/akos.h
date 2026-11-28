@@ -137,10 +137,10 @@ GfxRect akos_get_bounds(int actor); /* 0x4d356b */
  * colour, scaled by r/g/b (256 = unchanged; the talker passes 255), matched
  * against `rgbx` (256 x R,G,B,x, e.g. from gfx_palette_get) over entries
  * 11..175. Entries 0..15 are left alone when the actor has a shadow mode. */
-void akos_build_remap(int actor, const uint8_t *rgbx, int r, int g, int b);
+void akos_build_remap(int actor, const GfxPalEntry *rgbx, int r, int g, int b);
 /* 0x4d5d9d: closest entry in 11..175 of `rgbx` by 30/60/20-weighted
  * squared distance on 6-bit components; an exact 6-bit match wins at once. */
-int akos_closest_color(const uint8_t *rgbx, int r, int g, int b);
+int akos_closest_color(const GfxPalEntry *rgbx, int r, int g, int b);
 
 /* 0x4d75d2 / 0x4d75f2 / 0x4d7610 (the last has no callers). */
 int32_t akos_get_var(int actor, int var);

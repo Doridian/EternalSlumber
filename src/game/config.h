@@ -18,6 +18,14 @@ enum {
     DI_MODE_FORCE = 4,      /* "Force display settings = ON": switch modes */
 };
 
+/* An ALIFE.INI "Music stream" / "Voice stream" value: three byte counts,
+ * which the original parses straight into its ImuseBufInfo. */
+typedef struct {
+    int32_t size;     /* first number: the buffer */
+    int32_t critical; /* second: refill first below this */
+    int32_t load;     /* third: bytes read per refill */
+} AlStreamConfig;
+
 typedef struct {
     /* he_initialize 0x4c98bb */
     uint32_t heap_size; /* he_heap_size 0x6727ec: "Heap size" KB * 1024, default 4 MB */
@@ -38,8 +46,8 @@ typedef struct {
 
     /* snd_initialize 0x4b9510 */
     bool sound_enabled;          /* false if "Sound" == "NONE" (any case) */
-    int32_t music_stream[3];     /* "Music stream" size, critical, load: 0x67259c, 0x6725a4, 0x6725a0 */
-    int32_t voice_stream[3];     /* "Voice stream" size, critical, load: 0x67258c, 0x672594, 0x672590 */
+    AlStreamConfig music_stream; /* "Music stream": 0x67259c, 0x6725a4, 0x6725a0 */
+    AlStreamConfig voice_stream; /* "Voice stream": 0x67258c, 0x672594, 0x672590 */
     int mixer_channels;          /* "Mixer channels", default 8 */
 } AlConfig;
 

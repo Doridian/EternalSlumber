@@ -21,7 +21,7 @@ static void water_cell(int x, int y)
 {
     int wm = g_world.water_entry_max;
     map_stamp_building(x, y, 2, (unsigned)rand_range(wm - 3, wm), 1, true);
-    sim_cell(x, y)->b[1] = 0;
+    sim_cell(x, y)->water.fire = 0;
 }
 
 /* 0x44a0d7: a river `width` wide entering at (x, y), flowing by (dx, dy)
@@ -186,7 +186,7 @@ static void tile_info_fill(RealmTileInfo *t, bool hell)
             if (m == 0)
                 mult = 1;
             e->zone_kind = (uint8_t)(i / 13);
-            e->unk_08 = (m * 5 + 5) * 0x19;
+            e->jobs = (m * 5 + 5) * 0x19;
             switch (i / 13) {
             case 0:
                 w = (int)m - 6;
@@ -221,7 +221,7 @@ static void tile_info_fill(RealmTileInfo *t, bool hell)
             }
             if (hell)
                 w = -w;
-            e->unk_13 = (int8_t)w;
+            e->vibes = (int8_t)w;
             if (m == 0) {
                 e->base_cost = 500;
             } else if (m < 5) {
@@ -238,10 +238,10 @@ static void tile_info_fill(RealmTileInfo *t, bool hell)
             e->zone_kind = 7;
             if (k == 0)
                 mult = 1;
-            e->unk_08 = (uint32_t)((k * 5 + 5) * 0x32);
+            e->jobs = (uint32_t)((k * 5 + 5) * 0x32);
             static const int8_t weight[21] = {0,  -2, 0, 1,  2, 1,  0, -2, -3, -4, -3,
                                               -2, -1, 0, 1,  2, 3,  4, -6, 0,  6};
-            e->unk_13 = weight[k < 21 ? k : 13];
+            e->vibes = weight[k < 21 ? k : 13];
             if (k < 1) {
                 e->base_cost = 0xfa;
             } else if (k < 5) {
@@ -269,7 +269,7 @@ void realm_tile_info_init(void)
 /* 0x452581 */
 void realm_tile_info_fill(void)
 {
-    realm_cur()->unk_8046 = 1;
+    realm_cur()->cost_level = 1;
     tile_info_fill(g_world.tile_info, g_world.plane == GS_PLANE_HELL);
     realm_tile_costs_update(true);
 }
@@ -280,17 +280,17 @@ void realm_tile_costs_update(bool force)
     PlaneStats *r = realm_cur();
     if (force) {
         for (unsigned k = 0; k < 10; k++)
-            if (!(g_state.unk_638668 & 1u << k))
-                g_build.special_pos[k][0] = g_build.special_pos[k][1] = 0xa6;
+            if (!(g_state.special_sites & 1u << k))
+                g_build.special_pos[k].x = g_build.special_pos[k].y = 0xa6;
         for (int x = 0; x < 100; x++)
             for (int y = 0; y < 100; y++)
                 if (cell_tileset(x, y) == 4) {
                     unsigned i = cell_index(x, y);
                     if (i < 10) /* the original writes past the table for larger indexes */
-                        g_build.special_pos[i][0] = (uint8_t)x, g_build.special_pos[i][1] = (uint8_t)y;
+                        g_build.special_pos[i].x = (uint8_t)x, g_build.special_pos[i].y = (uint8_t)y;
                 }
     }
-    if (r->unk_8046 == 100 && !force)
+    if (r->cost_level == 100 && !force)
         return;
     uint32_t v = g_state.embos_next.hi < 1 ? g_state.embos_next.lo : 1000000001u;
     uint32_t level = 0, lo = 0, top = 0, a = 0, b = 0;
@@ -309,14 +309,14 @@ void realm_tile_costs_update(bool force)
     if (level == 0)
         level = a + (v - lo) / ((top - lo) / (b - a));
     if (!force) {
-        if (level <= r->unk_8046)
+        if (level <= r->cost_level)
             return;
-    } else if (level < r->unk_8046) {
-        level = r->unk_8046;
+    } else if (level < r->cost_level) {
+        level = r->cost_level;
     }
     for (unsigned i = 0; i < REALM_TILE_TYPES; i++)
         g_world.tile_info[i].cost = g_world.tile_info[i].base_cost * level / 20;
-    r->unk_8046 = (uint8_t)level;
+    r->cost_level = (uint8_t)level;
 }
 
 /* ---- after loading ------------------------------------------------------------------ */
@@ -356,10 +356,10 @@ void game_init_defaults(void)
 
 static void realm_defaults(PlaneStats *r)
 {
-    r->unk_7ff0[17] = 1;  /* +0x8034 */
-    r->unk_7ff0[18] = 4;  /* +0x8038 */
-    r->unk_7ff0[19] = 2;  /* +0x803c */
-    r->unk_80f8 = 100;
+    r->rate_a = 1; /* +0x8034 */
+    r->rate_b = 4; /* +0x8038 */
+    r->rate_c = 2; /* +0x803c */
+    r->avg_quotient = 100;
     /* +0x812f = 1 is past the saved record (runtime, not kept) */
 }
 
@@ -367,7 +367,7 @@ static void realm_plane_init(int plane)
 {
     world_select_plane(plane);
     g_build.view_flags[plane] = 0xc0;
-    realm_cur()->unk_78c4[0][0] = 0;
+    realm_cur()->n_set9 = 0;
     for (int x = 0; x < 100; x++)
         for (int y = 0; y < 100; y++) {
             *cell_ptr(x, y) = 0;
@@ -422,7 +422,7 @@ void game_reset_world(void)
     g->planet_aaaa = 0xfa;
     int c = 0;
     for (int i = 0; i < 7; i++) {
-        g->unk_593260[i][0] = (uint8_t)i;
+        g->sin_weights[i].sin = (uint8_t)i;
         if (diff == 1) {
             int a = rand_range(0x10, 0x70), b = rand_range(0x10, 0x70), d = rand_range(-32, 0x1f);
             c = a + b + d;
@@ -437,9 +437,9 @@ void game_reset_world(void)
             c = 0xf;
         if (c > 0xfe)
             c = 0xff;
-        g->unk_593260[i][1] = (uint8_t)c;
-        g->unk_57e060[i] = (uint8_t)i;
-        g->unk_593240[i] = (uint8_t)i;
+        g->sin_weights[i].weight = (uint8_t)c;
+        g->kind_rank[i] = (uint8_t)i;
+        g->rank_kind[i] = (uint8_t)i;
     }
     memset(&g->plane[1].stats, 0, sizeof g->plane[1].stats);
     memset(&g->plane[3].stats, 0, sizeof g->plane[3].stats);
@@ -449,30 +449,30 @@ void game_reset_world(void)
         memset(g->plane[pl].objmap, 0, sizeof g->plane[pl].objmap);
     }
     memset(g->sectors, 0, sizeof g->sectors);
-    memset(g->unk_64e500, 0, sizeof g->unk_64e500);
+    memset(g->anim_cells, 0, sizeof g->anim_cells);
     memset(g->objects, 0, sizeof g->objects);
     memset(g->soul_groups, 0, sizeof g->soul_groups);
-    memset(g->rec_5c4eb0, 0, sizeof g->rec_5c4eb0);
-    memset(g->unk_5f4cd0, 0, sizeof g->unk_5f4cd0);
+    memset(g->history, 0, sizeof g->history);
+    memset(g->doom_walkers, 0, sizeof g->doom_walkers);
     strcpy(g->scenario_title, "x");
     strcpy(g->scenario_description, "x");
     strcpy(g->scenario_button, "x");
     strcpy(g->scenario_commands, "x");
-    g->unk_63048c = 0xffffffffu;
-    g->unk_63050d = 0;
-    g->unk_630425 = 0;
+    g->scenario_pos = -1;
+    g->croupier_slot = 0;
+    g->giant_cheat = 0;
     memset(g->karma_load, 0, sizeof g->karma_load);
     memset(g->karma_history, 0, sizeof g->karma_history);
-    g->unk_5c6678 = 100;
-    g->unk_593247 = 0;
+    g->karma_history_avg = 100;
+    g->red_years = 0;
     g->bad_things = 1;
-    g->unk_5b2f61 = 0;
+    g->bad_things_active = 0;
     g->unk_57e058 = 0;
     g->unk_630420 = 0;
     g->unk_5bb108 = 0;
     realm_defaults(&g->plane[1].stats);
     realm_defaults(&g->plane[3].stats);
-    g->unk_5b2f5c = 0;
+    g->quiet_years = 0;
     g->unk_5fa5f4 = 0;
     g->unk_5f7ed4 = 0;
     g->object_count = 0;
@@ -480,21 +480,21 @@ void game_reset_world(void)
     g->karma_pending = 0;
     g->karma_stations = 0;
     g->karma_busy = 0;
-    g->unk_630484 = 0;
+    g->disco_dancers = 0;
     g->view_dir_x = g->view_dir_y = 1;
     g->unk_63042c = 0;
-    g->unk_638668 = 0;
-    g->unk_630430 = 0x1a;
+    g->special_sites = 0;
+    g->soul_rate = 0x1a;
     g->unk_5b2f5a = 0;
-    g->unk_626598 = 0;
+    g->lost_souls_next = 0;
     g->lost_souls = 0;
     g->pennies.hi = 0;
     if (diff == 1)
-        g->pennies.lo = 9999999, g->unk_5f746c = 0;
+        g->pennies.lo = 9999999, g->bad_things_enabled = 0;
     else if (diff == 2)
-        g->pennies.lo = 6666666, g->unk_5f746c = 3;
+        g->pennies.lo = 6666666, g->bad_things_enabled = 3;
     else if (diff == 3)
-        g->pennies.lo = 3333333, g->unk_5f746c = 0xf;
+        g->pennies.lo = 3333333, g->bad_things_enabled = 0xf;
     g->year = 0;
     g->sim_phase = 0x1e;
     memset(g_build.special_pos, 0xa6, sizeof g_build.special_pos);
@@ -523,8 +523,8 @@ void game_reset_world(void)
 
     /* Hell */
     realm_plane_init(GS_PLANE_HELL);
-    static const uint8_t dirs[4][3] = {{0xff, 0, 0}, {1, 0, 1}, {0, 0xff, 2}, {0, 1, 3}};
-    memcpy(g->unk_5f25b0, dirs, sizeof dirs);
+    static const MapDir dirs[4] = {{-1, 0, 0}, {1, 0, 1}, {0, -1, 2}, {0, 1, 3}};
+    memcpy(g->walk_dirs, dirs, sizeof dirs);
     memcpy(g->karma_dirs, dirs, sizeof dirs);
     g->unk_5b2f58 = 0;
     realm_water();

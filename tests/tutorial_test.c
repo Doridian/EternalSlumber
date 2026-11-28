@@ -115,10 +115,11 @@ static void write_png(const char *name, const GfxSurface *s)
         g_failures++;
         return;
     }
-    uint8_t rgbx[1024], pal[768];
+    GfxPalEntry rgbx[256];
+    uint8_t pal[768];
     gfx_palette_get(rgbx, 0, 256);
     for (int i = 0; i < 256; i++)
-        pal[i * 3] = rgbx[i * 4], pal[i * 3 + 1] = rgbx[i * 4 + 1], pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        pal[i * 3] = rgbx[i].r, pal[i * 3 + 1] = rgbx[i].g, pal[i * 3 + 2] = rgbx[i].b;
     static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
     fwrite(sig, 1, 8, f);
     int w = s->width, h = s->height;
@@ -625,7 +626,7 @@ static void dialog_driver(void)
 static bool slot_title(unsigned slot, char *out, size_t n)
 {
     char path[1100];
-    SlotInfo info;
+    SaveHeader info;
     if (!slotdlg_slot_file(1, slot, path, sizeof path) || !slotdlg_read_info(path, &info))
         return false;
     snprintf(out, n, "%s", info.title);

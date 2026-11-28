@@ -53,7 +53,7 @@ static uint8_t *read_resource(uint32_t id, long *len)
 static bool write_ppm(const char *path)
 {
     const GfxSurface *scr = gfx_screen();
-    uint8_t pal[256 * 4];
+    GfxPalEntry pal[256];
     gfx_palette_get(pal, 0, 256);
     FILE *f = fopen(path, "wb");
     if (!f)
@@ -61,10 +61,10 @@ static bool write_ppm(const char *path)
     fprintf(f, "P6\n%d %d\n255\n", scr->width, scr->height);
     for (int y = 0; y < scr->height; y++) {
         for (int x = 0; x < scr->width; x++) {
-            const uint8_t *c = pal + scr->pixels[(size_t)y * scr->stride + x] * 4;
-            fputc(c[0], f);
-            fputc(c[1], f);
-            fputc(c[2], f);
+            const GfxPalEntry *c = &pal[scr->pixels[(size_t)y * scr->stride + x]];
+            fputc(c->r, f);
+            fputc(c->g, f);
+            fputc(c->b, f);
         }
     }
     return fclose(f) == 0;
@@ -107,22 +107,22 @@ static void self_checks(void)
     gfx_surface_destroy(s);
 
     /* Palette: exact matches, rotation, game-range clamping. */
-    uint8_t pal[256 * 4] = {0}, back[256 * 4];
+    GfxPalEntry pal[256] = {{0}}, back[256];
     for (int i = 0; i < 256; i++) {
-        pal[i * 4] = (uint8_t)i;
-        pal[i * 4 + 1] = (uint8_t)(255 - i);
-        pal[i * 4 + 2] = (uint8_t)(i * 7);
+        pal[i].r = (uint8_t)i;
+        pal[i].g = (uint8_t)(255 - i);
+        pal[i].b = (uint8_t)(i * 7);
     }
     gfx_palette_set(pal, 0, 256);
     gfx_palette_get(back, 0, 256);
-    CHECK(back[5 * 4] != 5 && back[100 * 4] == 100 && back[250 * 4] != 250); /* statics untouched */
+    CHECK(back[5].r != 5 && back[100].r == 100 && back[250].r != 250); /* statics untouched */
     CHECK(gfx_palette_closest(100, 155, (uint8_t)(100 * 7)) == 100);
     gfx_palette_rotate(20, 3, 1); /* 20 21 22 -> 22 20 21 */
     gfx_palette_get(back, 0, 256);
-    CHECK(back[20 * 4] == 22 && back[21 * 4] == 20 && back[22 * 4] == 21);
+    CHECK(back[20].r == 22 && back[21].r == 20 && back[22].r == 21);
     gfx_palette_rotate(20, 3, -1);
     gfx_palette_get(back, 0, 256);
-    CHECK(back[20 * 4] == 20 && back[22 * 4] == 22);
+    CHECK(back[20].r == 20 && back[22].r == 22);
 }
 
 int main(int argc, char **argv)
@@ -153,11 +153,11 @@ int main(int argc, char **argv)
     /* The game palette, as the game's main (0x401000) sets it up. */
     long len = 0;
     uint8_t *raw = read_resource(33, &len);
-    uint8_t *pal = gfx_palette_load_resource(raw, (size_t)len);
+    GfxPalEntry *pal = gfx_palette_load_resource(raw, (size_t)len);
     free(raw);
     CHECK(pal != NULL);
 
-    uint8_t *bmp_pal = NULL;
+    GfxPalEntry *bmp_pal = NULL;
     GfxSurface *bmp = gfx_load_bmp_resource(bmp_id, &bmp_pal);
     CHECK(bmp != NULL);
     /* Prefer the bitmap's own palette (backgrounds ship with theirs). */

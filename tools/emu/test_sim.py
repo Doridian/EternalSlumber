@@ -346,7 +346,7 @@ def t_sim_update(s, years=2):
     args = (e.u32(0x5f7460), e.u32(0x5c6674), e.u32(0x63865c), MAP_VIEW, 1)
     year0 = e.u32(0x630268)
     calls = 0
-    ignore = ['summary', 'block_4f33f8']
+    ignore = ['summary', 'trackers']
     while e.u32(0x630268) < year0 + years and calls < 20000:
         before = e.u8(0x5bb104)
         e.w8(realm_year_stack_byte(e, True), 0)

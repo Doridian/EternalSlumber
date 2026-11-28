@@ -1,8 +1,8 @@
 /*
  * Controls ("ctl", 0x4ba100-0x4c1568): widgets built on the window manager.
  *
- * Every control is a child WmWindow with extra data (wm_get_data /
- * wm_set_data); most have WM_F_NOSURFACE | WM_F_NOCLIP and draw into their
+ * Every control is a child WmWindow whose extra data (wm_extra) is the
+ * control's struct (CtlButton, CtlScroll, ...); most have WM_F_NOSURFACE | WM_F_NOCLIP and draw into their
  * parent's surface. They report to the parent by posting messages
  * (wm_post) whose target is the control, so the parent's proc sees
  * (control, WM_MSG_CTL_*, id, ...).
@@ -28,13 +28,15 @@
 #include "gfx/surface.h"
 #include "ui/wm.h"
 
-/* Button extra data (0x18 bytes) */
-#define CTL_BUTTON_ID 0x00     /* control id (common to all controls) */
-#define CTL_BUTTON_STYLE 0x04  /* CTL_STYLE_* */
-#define CTL_BUTTON_STATE 0x08  /* CTL_STATE_* (common to all controls) */
-#define CTL_BUTTON_BITMAP 0x0c /* GfxSurface *: normal | pressed, side by side; owned */
-#define CTL_BUTTON_FONT 0x10   /* label font id */
-#define CTL_BUTTON_COLORS 0x14 /* label colormap entries 0-3, one per byte */
+/* A button's extra data (the original's 0x18 bytes). */
+typedef struct CtlButton {
+    intptr_t id;        /* +0x00 control id: the window's key (wm_get_key) */
+    uint32_t style;     /* +0x04 CTL_STYLE_* */
+    unsigned state;     /* +0x08 CTL_STATE_* */
+    GfxSurface *bitmap; /* +0x0c normal | pressed, side by side; owned */
+    uint32_t font;      /* +0x10 label font id */
+    uint32_t colors;    /* +0x14 label colormap entries 0-3, one per byte */
+} CtlButton;
 
 #define CTL_STYLE_BITMAP 0x04 /* required by ctl_button_create */
 #define CTL_STYLE_STICKY 0x20 /* stays pressed on release, reports CTL_CLICK */
@@ -76,8 +78,14 @@ void ctl_set_pause_flag(int *flag);
 /* 0x4c1568: the text field whose cursor ctl_idle blinks (NULL: none) */
 void ctl_set_blink_field(WmWindow *field);
 
-uint32_t ctl_get_id(WmWindow *c); /* 0x4bc5c1 (Ghidra's "__mkgmtime") */
+uint32_t ctl_get_id(WmWindow *c); /* 0x4bc5c1 (Ghidra's "__mkgmtime"): the key */
 bool ctl_is_pressed(WmWindow *c); /* 0x4bc5df */
+
+/* A button's data, NULL if b is NULL. */
+static inline CtlButton *ctl_button(const WmWindow *b) { return (CtlButton *)wm_extra(b, sizeof(CtlButton)); }
+/* Port-only: the button's CTL_STATE_* bits / bitmap (0 / NULL without a button). */
+unsigned ctl_button_state(const WmWindow *b);
+const GfxSurface *ctl_button_bitmap(const WmWindow *b);
 
 /* 0x4ba2eb: a bitmap button under `parent`. With r == NULL it sits at
  * 0, 0; otherwise at r's top-left, half as wide as r (r spans both
@@ -123,14 +131,18 @@ WmWindow *ctl_find_by_id(WmWindow *list, intptr_t id);
  * WM_MSG_V/HTRACK from a track click or a thumb drag (a = position, b =
  * old - new). The scrollbar doesn't move itself: the owner calls
  * ctl_scroll_set_pos. */
-#define CTL_SCROLL_ID 0x00    /* owner's id */
-#define CTL_SCROLL_KIND 0x04  /* CTL_SCROLL_TRACK..CTL_SCROLL_BACK */
-#define CTL_SCROLL_STYLE 0x08 /* CTL_SCROLL_VERTICAL | CTL_SCROLL_SHOW */
-#define CTL_SCROLL_BITMAP 0x0c
-#define CTL_SCROLL_POS 0x10
-#define CTL_SCROLL_MIN 0x14
-#define CTL_SCROLL_MAX 0x18
-#define CTL_SCROLL_LAST 0x1c /* position last reported by the auto-repeat */
+typedef struct CtlScroll {
+    intptr_t id;        /* +0x00 owner's id (the track's; parts have 0) */
+    unsigned kind;      /* +0x04 CTL_SCROLL_TRACK..CTL_SCROLL_BACK */
+    unsigned style;     /* +0x08 CTL_SCROLL_VERTICAL | CTL_SCROLL_SHOW */
+    GfxSurface *bitmap; /* +0x0c not owned */
+    int pos;            /* +0x10 track only, like the rest */
+    int min;            /* +0x14 */
+    int max;            /* +0x18 */
+    int last;           /* +0x1c position last reported by the auto-repeat */
+} CtlScroll;
+/* A scrollbar part's data (the track's or a part's), NULL if w is NULL. */
+static inline CtlScroll *ctl_scroll(const WmWindow *w) { return (CtlScroll *)wm_extra(w, sizeof(CtlScroll)); }
 
 #define CTL_SCROLL_VERTICAL 0x01
 #define CTL_SCROLL_SHOW 0x20 /* shown on creation */
@@ -178,17 +190,20 @@ intptr_t ctl_scroll_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b); /* 
  * A one-line edit box with its own surface. The text lives in the title
  * buffer (255 characters). Characters 0x20-0x7c are accepted except
  * @ { [ & ` = ] ^ _; backspace deletes the last one. */
-#define CTL_TEXT_ID 0x00
-#define CTL_TEXT_LEN 0x04
-#define CTL_TEXT_BG 0x08
-#define CTL_TEXT_FG1 0x0c
-#define CTL_TEXT_FG2 0x10
-#define CTL_TEXT_CURSOR 0x14 /* cursor glyph, '|' */
-#define CTL_TEXT_CUR1 0x18
-#define CTL_TEXT_CUR2 0x1c
-#define CTL_TEXT_STYLE 0x20
-#define CTL_TEXT_FONT 0x24
-#define CTL_TEXT_CURSOR_X 0x28
+typedef struct CtlText {
+    intptr_t id;     /* +0x00 */
+    int len;         /* +0x04 */
+    uint8_t bg;      /* +0x08 */
+    uint8_t fg1;     /* +0x0c */
+    uint8_t fg2;     /* +0x10 */
+    uint8_t cursor;  /* +0x14 cursor glyph, '|' */
+    uint8_t cur1;    /* +0x18 */
+    uint8_t cur2;    /* +0x1c */
+    unsigned style;  /* +0x20 CTL_TEXT_* */
+    uint32_t font;   /* +0x24 */
+    int cursor_x;    /* +0x28 */
+} CtlText;
+static inline CtlText *ctl_text(const WmWindow *f) { return (CtlText *)wm_extra(f, sizeof(CtlText)); }
 
 #define CTL_TEXT_RCLICK 0x01   /* right click notifies the parent (CTL_TEXT_MSG_RCLICK) */
 #define CTL_TEXT_UPPER 0x02    /* typed letters are upper-cased */
@@ -258,6 +273,25 @@ intptr_t ctl_list_proc(WmWindow *w, unsigned msg, intptr_t a, intptr_t b); /* 0x
  * scrollbar (WM_F_VSCROLL). */
 #define CTL_VIEW_OWNS_TEXT 0x01 /* the text passed in is malloc'd and freed by the viewer */
 #define CTL_VIEW_PARTIAL 0x02   /* a partly visible last line */
+
+typedef struct CtlView {
+    intptr_t id;      /* +0x00 */
+    const char *text; /* +0x04 the text passed in (owned with CTL_VIEW_OWNS_TEXT) */
+    char **lines;     /* +0x08 CTL_VIEW_MAX_LINES pointers into buf */
+    uint32_t font;    /* +0x0c */
+    uint8_t bg;       /* +0x10 */
+    uint8_t fg1;      /* +0x14 */
+    uint8_t fg2;      /* +0x18 */
+    GfxRect *area;    /* +0x1c text area, local */
+    int top;          /* +0x20 first visible line */
+    int count;        /* +0x24 lines */
+    unsigned style;   /* +0x28 CTL_VIEW_* */
+    int last;         /* +0x2c last line index (+ 1 with CTL_VIEW_PARTIAL) */
+    char *buf;        /* +0x30 the wrapped text */
+    uint32_t bufsize; /* port-only */
+} CtlView;
+#define CTL_VIEW_MAX_LINES (10000 / 4)
+static inline CtlView *ctl_view(const WmWindow *w) { return (CtlView *)wm_extra(w, sizeof(CtlView)); }
 
 #define CTL_VIEW_SET_TEXT 0x8000 /* a = text (kept, not copied) */
 #define CTL_VIEW_REDRAW 0x8001

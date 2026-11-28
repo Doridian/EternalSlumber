@@ -88,7 +88,7 @@ typedef struct MapView {
     int32_t margin_top;       /* +0x50 */
     uint8_t mini;             /* +0x54: buildings drawn half size on a plinth */
     /* port-only */
-    const struct MapObject *objects; /* 0x64e5f0, MAP_OBJECTS entries */
+    const struct MapObject *objects; /* 0x64e5f0, GS_MAP_OBJECTS entries (game/state.h) */
     TileMeterFn meter;
     void *meter_ctx;
 } MapView;
@@ -114,7 +114,7 @@ void tile_draw_init(uint32_t seed);
 /* The tail of tile_load_all (0x408eb0): shade tables 0-4 from the game
  * palette (256 R,G,B,x) via pal_build_shade_table, and table 5 (0x64d410),
  * random colours 0xe3-0xe6 for indexes >= 0x20 (TV static). */
-void tile_draw_build_tables(const uint8_t *rgbx);
+void tile_draw_build_tables(const GfxPalEntry *rgbx);
 /* The six 256-byte remap tables at 0x64cf10 (0-4 are gfx_palette's). */
 const uint8_t *tile_draw_table(unsigned n);
 /* 0x57d880 (dir < 0: hue -10) / 0x57df08 (dir >= 0: +10), within 0x20-0xaf.

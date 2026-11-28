@@ -198,7 +198,7 @@ void tutorialwin_destroy(void)
 /* 0x4ac155: right-click help on a button */
 static void help(WmWindow *c)
 {
-    int id = (int)wm_get_data(c, 0);
+    int id = (int)ctl_get_id(c);
     int x = ((c->rect.right - c->rect.left) >> 1) + tw.win->rect.left + c->rect.left;
     int y = ((c->rect.bottom - c->rect.top) >> 1) + tw.win->rect.top + c->rect.top;
     const char *text = TEXT_HELP_UNKNOWN;

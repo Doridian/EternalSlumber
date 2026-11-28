@@ -106,10 +106,11 @@ static void write_png(const char *name, const GfxSurface *s)
         g_failures++;
         return;
     }
-    uint8_t rgbx[1024], pal[768];
+    GfxPalEntry rgbx[256];
+    uint8_t pal[768];
     gfx_palette_get(rgbx, 0, 256);
     for (int i = 0; i < 256; i++)
-        pal[i * 3] = rgbx[i * 4], pal[i * 3 + 1] = rgbx[i * 4 + 1], pal[i * 3 + 2] = rgbx[i * 4 + 2];
+        pal[i * 3] = rgbx[i].r, pal[i * 3 + 1] = rgbx[i].g, pal[i * 3 + 2] = rgbx[i].b;
     static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
     fwrite(sig, 1, 8, f);
     int w = s->width, h = s->height;
@@ -217,7 +218,7 @@ static uint8_t wpx(const WmWindow *w, int x, int y)
 
 /* ---- the main view, as the shell (WP7) will own it (views_test_gfx.c) --- */
 
-void vt_gfx_init(const uint8_t *rgbx);
+void vt_gfx_init(const GfxPalEntry *rgbx);
 void vt_gfx_free(void);
 struct MapView *vt_gfx_setup(uint32_t *cells[4], uint8_t *objmap[4], int w, int h);
 void vt_gfx_select_plane(int plane);
@@ -296,7 +297,7 @@ static int expect_zoning(int plane, int x, int y)
     const SimCell *sim = g_state.plane[plane].sim;
     uint32_t c = cells[y * 100 + x];
     if (c >> 27 == 0) {
-        int ox = sim[y * 100 + x].b[10], oy = sim[y * 100 + x].b[11];
+        int ox = sim[y * 100 + x].part.origin_x, oy = sim[y * 100 + x].part.origin_y;
         c = cells[oy * 100 + ox];
     }
     unsigned set = c >> 27, idx = (c >> 16) & 0x7f;
@@ -370,13 +371,13 @@ static void test_graphs(const char *stem)
             /* only the Heaven population curve: Hell, pennies off */
             CHECK(click_button(gv, GV_ID_SERIES + 0));
             CHECK(click_button(gv, GV_ID_SERIES + 2));
-            const Rec72 *r = &g_state.rec_5c4eb0[0];
-            const Rec72 *r3 = &g_state.rec_5c4eb0[3];
-            int32_t lo = (int32_t)r->min <= (int32_t)r3->min ? (int32_t)r->min : (int32_t)r3->min;
-            int32_t hi = (int32_t)r3->max <= (int32_t)r->max ? (int32_t)r->max : (int32_t)r3->max;
+            const HistorySeries *r = &g_state.history[0];
+            const HistorySeries *r3 = &g_state.history[3];
+            int32_t lo = r->min <= r3->min ? r->min : r3->min;
+            int32_t hi = r3->max <= r->max ? r->max : r3->max;
             int bad = 0;
-            for (int i = 1; i < (int8_t)r->count && i < 25; i++) {
-                int y = series_y((int32_t)r->v[i], lo, hi, 0x10, 0xd7);
+            for (int i = 1; i < r->count && i < 25; i++) {
+                int y = series_y(r->v[i], lo, hi, 0x10, 0xd7);
                 if (wpx(gv, 0x2f + 9 * (i - 1), y) != 0xe)
                     bad++;
             }
@@ -401,10 +402,11 @@ static void test_graphs(const char *stem)
             for (int k = 0; k < 7; k++)
                 for (int r = 0; r < 2; r++) {
                     const GraphSummary *s = &g_state.summary[r];
-                    uint8_t z = g_state.unk_593240[k];
-                    int32_t sum = (int32_t)(s->unk_084[z] + s->unk_068[z] + s->unk_0bc[z] + s->unk_0a0[z]);
-                    if (mx < (int32_t)s->unk_0d8[z])
-                        mx = (int32_t)s->unk_0d8[z];
+                    uint8_t z = g_state.rank_kind[k];
+                    int32_t sum =
+                        (int32_t)(s->zones.temp2[z] + s->zones.temp[z] + s->zones.perm2[z] + s->zones.perm[z]);
+                    if (mx < (int32_t)s->zones.capacity[z])
+                        mx = (int32_t)s->zones.capacity[z];
                     if (mx < sum)
                         mx = sum;
                 }
@@ -420,8 +422,8 @@ static void test_graphs(const char *stem)
             for (int k = 0; k < 7 && mx > 0; k++)
                 for (int r = 0; r < 2; r++) {
                     const GraphSummary *s = &g_state.summary[r];
-                    uint8_t z = g_state.unk_593240[k];
-                    int px = (int32_t)(s->unk_084[z] + s->unk_068[z]) / div;
+                    uint8_t z = g_state.rank_kind[k];
+                    int px = (int32_t)(s->zones.temp2[z] + s->zones.temp[z]) / div;
                     if (px + 0x54 > 0x131)
                         px = 0xdd;
                     if (px < 3)
@@ -548,33 +550,33 @@ static void test_history_logic(void)
 {
     graph_history_record();
     const PlaneStats *hv = &g_state.plane[3].stats, *hl = &g_state.plane[1].stats;
-    CHECK(g_state.summary[0].unk_118[0] == hv->population && g_state.summary[1].unk_118[0] == hl->population);
-    CHECK(memcmp(g_state.summary[0].unk_000, hv->unk_77e0, sizeof hv->unk_77e0) == 0);
-    CHECK(g_state.summary[1].unk_1a5 == hl->unk_810f && g_state.summary[0].unk_1ad == hv->unk_8127);
-    CHECK(g_state.summary[0].unk_19d == (uint32_t)hv->souls.hi && g_state.summary[0].unk_1a1 == hv->souls.lo);
+    CHECK(g_state.summary[0].population == hv->population && g_state.summary[1].population == hl->population);
+    CHECK(memcmp(g_state.summary[0].residents_by_belief, hv->residents_by_belief, sizeof hv->residents_by_belief) == 0);
+    CHECK(g_state.summary[1].arrival_income == hl->arrival_income &&
+          g_state.summary[0].fate_lock_cost == hv->fate_lock_cost);
+    CHECK(g_state.summary[0].souls.hi == hv->souls.hi && g_state.summary[0].souls.lo == hv->souls.lo);
 
     /* synthetic series: soul rate 100 + year, years 1..60 */
-    memset(g_state.rec_5c4eb0, 0, sizeof g_state.rec_5c4eb0);
+    memset(g_state.history, 0, sizeof g_state.history);
     for (uint32_t y = 0; y <= 60; y++) {
         g_state.year = y;
         graph_history_add(9, (int32_t)(100 + y), 0);
     }
-    const Rec72 *r9 = &g_state.rec_5c4eb0[9], *r10 = &g_state.rec_5c4eb0[10];
-    CHECK((int8_t)r9->count == 25);
-    CHECK((int32_t)r9->v[24] == 160 && (int32_t)r9->v[0] == 136);
-    CHECK((int32_t)r9->min == 136 && (int32_t)r9->max == 160);
+    const HistorySeries *r9 = &g_state.history[9], *r10 = &g_state.history[10];
+    CHECK(r9->count == 25);
+    CHECK(r9->v[24] == 160 && r9->v[0] == 136);
+    CHECK(r9->min == 136 && r9->max == 160);
     /* the 20-year scale's running sample follows the current value; at
      * year 20 it becomes the average of years 1..20 (110), at 40 of 21..40
      * (130), at 60 of 41..60 (150); then 160 is running */
-    printf("  20-year scale: count %d: %d %d %d %d\n", (int8_t)r10->count, (int)r10->v[0], (int)r10->v[1],
-           (int)r10->v[2], (int)r10->v[3]);
-    CHECK((int8_t)r10->count == 4);
-    CHECK((int32_t)r10->v[0] == 110 && (int32_t)r10->v[1] == 130 && (int32_t)r10->v[2] == 150 &&
-          (int32_t)r10->v[3] == 160);
+    printf("  20-year scale: count %d: %d %d %d %d\n", r10->count, (int)r10->v[0], (int)r10->v[1], (int)r10->v[2],
+           (int)r10->v[3]);
+    CHECK(r10->count == 4);
+    CHECK(r10->v[0] == 110 && r10->v[1] == 130 && r10->v[2] == 150 && r10->v[3] == 160);
     /* large values rescale the whole series */
     g_state.year = 61;
     graph_history_add(9, 1000, 2);
-    CHECK(r9->shift == 2 && (int32_t)r9->v[23] == 40 && (int32_t)r9->v[24] == 1000);
+    CHECK(r9->shift == 2 && r9->v[23] == 40 && r9->v[24] == 1000);
 }
 
 static void run_save(const char *path)
@@ -636,7 +638,7 @@ int main(int argc, char **argv)
     gfx_font_load(501);
     size_t plen = 0;
     uint8_t *raw = read_resource(33, &plen);
-    uint8_t *rgbx = raw ? gfx_palette_load_resource(raw, plen) : NULL;
+    GfxPalEntry *rgbx = raw ? gfx_palette_load_resource(raw, plen) : NULL;
     free(raw);
     CHECK(rgbx != NULL);
     if (!rgbx)

@@ -13,8 +13,8 @@
  * the original. Population lives in the sim cells of zone buildings: +2
  * u32 permanent SOULs, +6 u32 temporary ones, per cell of the footprint
  * (docs/game-map.md "State model"). The realm keeps the totals:
- * population (+0x7fec), per zone kind unk_7f74[] (permanent) / unk_7f3c[]
- * (temporary), and the global unk_5bb114 / unk_57e1b4 (all permanent /
+ * population (+0x7fec), per zone kind zones.perm[] / zones.temp[]
+ * (RealmZoneTotals), and the global souls_perm / souls_temp (all permanent /
  * temporary SOULs).
  *
  * Map cell bits used here (docs/map.md): 8-12 vibes + 15 ("vibes", -15..16),
@@ -57,7 +57,7 @@ void sim_clear_scan_marks(void);
 /* 0x43188a: yearly pass over the set-29 structures: each connected group
  * (flood fill through built cells) sums its rock yield into the first
  * cell's +5, which is then handed out to the zones it reaches (realm
- * unk_80e1 = zones supplied, unk_80e3 = yield left over). */
+ * zones_supplied, rock_yield_left = yield left over). */
 void realm_set29_year(void);
 
 /* ---- Population of buildings (0x431ca0-0x43258b) ---------------------------- */
@@ -102,7 +102,7 @@ void realm_vibes_update(void);
 /* 0x43b13a, 0x43b210, 0x43b2a7, 0x43b469: the four parts of a zone
  * building's happiness (SOUL-years per SOUL, vibes, the perm/temp mix
  * against the building's wish, neighbours); they count unhappy buildings
- * in realm unk_8105 / unk_8107 / unk_8109. */
+ * in realm unhappy_mix / unhappy_vibes / unhappy_neighbours. */
 int realm_score_years(int x, int y);
 int realm_score_vibes(int x, int y);
 int realm_score_mix(int x, int y);
@@ -136,7 +136,7 @@ void realm_specials_dedupe(void);
 /* ---- Milestones and special arrangements (0x43d9c0-0x43ea93) -------------- */
 
 /* 0x43d9c0: population milestone pop-ups of the current realm (enable more
- * random Bad Things in unk_5f746c) */
+ * random Bad Things in bad_things_enabled) */
 void realm_milestones(void);
 /* 0x43db51: marks special site i (g_build.special_pos) on the map */
 void realm_mark_special_site(unsigned i);
@@ -150,16 +150,16 @@ void realm_building_ruin(int x, int y, unsigned n);
 /* ---- SOULs (0x445416, 0x445785) ------------------------------------------------- */
 
 /* 0x445416: end of the zone scan, ages the realm's SOULs. For each
- * [zone kind][j] entry with an age step count (unk_04, from the zone scan)
- * and SOULs past the first two buckets (unk_00 - v[0] - v[1]), that many
+ * [zone kind][j] entry with an age step count (moved, from the zone scan)
+ * and SOULs past the first two buckets (total - v[0] - v[1]), that many
  * SOULs move one age bucket down (v[b] -> v[b - 1], b = 2..31), taken from
- * the buckets in proportion (rand_range rounds tiny shares up); unk_04 is
+ * the buckets in proportion (rand_range rounds tiny shares up); moved is
  * cleared. */
 void realm_age_departures(void);
 /* 0x445785: SOULs of belief type `type` (0..15) dying in planet sector
  * (sx, sy): `size` times, `count` SOULs are judged by the sector's sin
  * levels (three crt_rand draws per sin) and added to the arrivals of Hell
- * and/or Heaven (hist_b, unk_7a08) and the belief statistics. The
+ * and/or Heaven (hist_b, ledger) and the belief statistics. The
  * signature of PlanetHooks.souls (game/planet.h). */
 void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t size);
 
@@ -172,7 +172,7 @@ void realm_worker_overflow(int from, int to);
 void realm_ports_year(void);
 /* 0x447e8f: port gates open/close with their traffic (every 500 ms) */
 void realm_ports_animate(void);
-/* 0x42dd50: hands the realm's siphon pool (unk_7f38) to the set-30 cells */
+/* 0x42dd50: hands the realm's siphon pool (siphoned) to the set-30 cells */
 void realm_siphons_fill(void);
 /* 0x42dcdf siphon_gauge_fill / 0x42dc42 siphon_gauge_total: the two gauges
  * of the siphon with origin (x, y) and set-30 entry e on the sim grid `sim`
@@ -191,7 +191,7 @@ bool realm_siphon_gauges(const SimCell *sim, int x, int y, unsigned e, uint8_t *
  * there). */
 struct MapView;
 bool realm_siphon_meter(void *ctx, const struct MapView *v, int x, int y, int index0, uint8_t *lo, uint8_t *hi);
-/* 0x448077: recomputes hist_a[].unk_00 as the sum of its buckets */
+/* 0x448077: recomputes hist_a[].total as the sum of its buckets */
 void realm_hist_totals(void);
 
 #endif

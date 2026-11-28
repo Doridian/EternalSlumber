@@ -13,7 +13,7 @@
 #include "gfx/tile_draw.h"
 #include "platform/platform.h"
 
-void vt_gfx_init(const uint8_t *rgbx);
+void vt_gfx_init(const GfxPalEntry *rgbx);
 void vt_gfx_free(void);
 struct MapView *vt_gfx_setup(uint32_t *cells[4], uint8_t *objmap[4], int w, int h);
 void vt_gfx_select_plane(int plane);
@@ -43,7 +43,7 @@ static uint8_t *read_resource(uint32_t id, size_t *len)
     return buf;
 }
 
-void vt_gfx_init(const uint8_t *rgbx)
+void vt_gfx_init(const GfxPalEntry *rgbx)
 {
     tile_draw_init(1);
     tile_draw_build_tables(rgbx);

@@ -137,9 +137,9 @@ static void refresh(void)
 
     ctl_button_set_pressed(g.toggle, g.enh, false);
     ctl_button_set_label(g.toggle, g.enh ? "On" : "Off", FONT, INK, false);
-    ctl_button_draw(g.toggle, (unsigned)wm_get_data(g.toggle, CTL_BUTTON_STATE) | CTL_DRAW_BITMAP);
-    ctl_button_draw(g.ok, (unsigned)wm_get_data(g.ok, CTL_BUTTON_STATE) | CTL_DRAW_BITMAP);
-    ctl_button_draw(g.cancel, (unsigned)wm_get_data(g.cancel, CTL_BUTTON_STATE) | CTL_DRAW_BITMAP);
+    ctl_button_draw(g.toggle, ctl_button_state(g.toggle) | CTL_DRAW_BITMAP);
+    ctl_button_draw(g.ok, ctl_button_state(g.ok) | CTL_DRAW_BITMAP);
+    ctl_button_draw(g.cancel, ctl_button_state(g.cancel) | CTL_DRAW_BITMAP);
 
     /* the slider: no thumb (an empty range) while it is inactive */
     if (g.enh) {

@@ -182,8 +182,10 @@ static uint32_t planet_hash(void)
     const uint8_t *p = (const uint8_t *)g_state.sectors;
     for (size_t i = 0; i < sizeof g_state.sectors; i++)
         h = (h ^ p[i]) * 16777619u;
-    for (size_t i = 0; i < 0x3800; i++)
-        h = (h ^ g_state.planet.sin_acc[i]) * 16777619u;
+    for (int x = 0; x < PLANET_W; x++)
+        for (int y = 0; y < PLANET_H; y++)
+            for (int k = 0; k < 7; k++)
+                h = (h ^ (uint32_t)g_state.planet.sin_acc[x][y][k]) * 16777619u;
     return h ^ rng_state();
 }
 
