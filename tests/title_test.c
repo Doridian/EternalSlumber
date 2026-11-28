@@ -35,6 +35,8 @@
 #include "ui/title.h"
 #include "ui/wm.h"
 
+#include "test_keys.h"
+
 #define W 640
 #define H 480
 
@@ -103,31 +105,6 @@ static int screen_colours(void)
 }
 
 /* ---- synthetic input ---- */
-
-typedef struct {
-    int type, key, ch;
-} Key;
-static Key g_keys[64];
-static int g_key_r, g_key_w;
-
-static bool key_poll(int *type, int *key, int *ch)
-{
-    if (g_key_r == g_key_w)
-        return false;
-    *type = g_keys[g_key_r].type;
-    *key = g_keys[g_key_r].key;
-    *ch = g_keys[g_key_r].ch;
-    g_key_r = (g_key_r + 1) % 64;
-    return true;
-}
-
-static void key_tap(int vk, int ch)
-{
-    g_keys[g_key_w] = (Key){WM_KEY_DOWN, vk, ch};
-    g_key_w = (g_key_w + 1) % 64;
-    g_keys[g_key_w] = (Key){WM_KEY_UP, vk, ch};
-    g_key_w = (g_key_w + 1) % 64;
-}
 
 static void click_window(const WmWindow *w)
 {

@@ -37,7 +37,10 @@
 /* ---- state -------------------------------------------------------------- */
 
 static WmWindow *g_win;       /* 0x63865c */
-static WmWindow *g_btn[0x8d]; /* 0x63958c: buttons by id */
+/* 0x63958c: buttons by id. The original indexes from 0x63958c + id * 4
+ * with ids 0x65..0x8c, so only 0x639720..0x6397c3 is used: the nominal
+ * base overlaps graph summary[1] (0x639480), the used entries do not. */
+static WmWindow *g_btn[0x8d];
 static GfxSurface *g_panel;   /* 0x639b88: bitmap 0xd3, the panel under the graph */
 static int32_t *g_sin_tab;    /* 0x651c64: resource 0x14b4, sin * 10^6 per degree */
 static int32_t *g_cos_tab;    /* 0x651c68: resource 0x14b5 */

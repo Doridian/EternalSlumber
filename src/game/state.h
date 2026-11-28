@@ -808,7 +808,9 @@ typedef struct GameState {
     uint32_t unk_5fa5f4, unk_5f7ed4;                         /* ver > 7159 */
     uint32_t unk_57e058, unk_630420, unk_5bb108;             /* ver > 7199 */
     /* Scenario texts (ver > 7029), entered when saving a scenario. */
-    char scenario_title[80];            /* 0x57e170 */
+    char scenario_title[80];            /* 0x57e170: at most 0x3c bytes in the original (globals
+                                         * follow at 0x57e1ac); the loader reads
+                                         * unbounded, the port keeps 80 */
     char scenario_description[256];     /* 0x6302c0 */
     char scenario_button[40];           /* 0x57e070 */
     char scenario_commands[80];         /* 0x5bb180 */
