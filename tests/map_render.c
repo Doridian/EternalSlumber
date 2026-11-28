@@ -789,8 +789,8 @@ static void siphon_sheet(void)
                 continue;
             SimCell *c = &gs.plane[3].sim[y0 * GS_MAP_W + x0];
             uint32_t cap = g_tables.set30[e].capacity;
-            sim_cell_set_u32(c, 5, (uint32_t)((uint64_t)cap * (uint32_t)k / 3));
-            sim_cell_set_u32(c, 9, (uint32_t)((uint64_t)cap * 42 * (uint32_t)k / 3));
+            c->limbo.souls_last = (uint32_t)((uint64_t)cap * (uint32_t)k / 3);
+            c->limbo.served = (uint32_t)((uint64_t)cap * 42 * (uint32_t)k / 3);
             uint8_t lo = 0, hi = 0;
             bool m = realm_siphon_meter(&gs, &v, x0, y0, (int)e, &lo, &hi);
             if (!m || lo != (k == 3 ? 9 : 1 + 3 * k) || hi != 0xff - 3 * k) {

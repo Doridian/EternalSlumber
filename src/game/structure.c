@@ -69,8 +69,8 @@ static void sim_origin(int *x, int *y)
 {
     if (cell_tileset(*x, *y) == 0) {
         const SimCell *c = sim_cell(*x, *y);
-        *x = c->b[10];
-        *y = c->b[11];
+        *x = c->part.origin_x;
+        *y = c->part.origin_y;
     }
 }
 
@@ -167,8 +167,8 @@ void map_stamp_building(int x, int y, unsigned set, unsigned index, int size, bo
                     cell_set_tileset(cx, cy, 0);
                     if (sim) {
                         SimCell *c = sim_cell(cx, cy);
-                        c->b[10] = (uint8_t)x;
-                        c->b[11] = (uint8_t)y;
+                        c->part.origin_x = (uint8_t)x;
+                        c->part.origin_y = (uint8_t)y;
                     }
                     cell_set_index(cx, cy, (unsigned)((y - cy) * 16 + (cx - x)));
                 }
@@ -271,7 +271,7 @@ void structure_update_access(int x, int y, int added)
                     hook_redraw(ox, oy, n);
                 }
             } else if (dist <= radius && (cell_get(ox, oy) & 2) &&
-                       (set != 17 || (sim_cell(ox, oy)->b[9] & 0x31))) {
+                       (set != 17 || (sim_cell(ox, oy)->station.rail & SIM_RAIL_ANY))) {
                 cell_clear_flags(ox, oy, 2);
                 hook_redraw(ox, oy, structure_size(ox, oy));
             }
@@ -410,10 +410,10 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
     case 5: {
         if (!forced && !noask && g_build_hooks.confirm && !g_build_hooks.confirm(BUILD_CONFIRM_OMNIBOLGE))
             return false;
-        const SimCell *c = sim_cell(ox, oy);
-        bignum_sub(&r->souls, sim_cell_u32(c, 5));
-        bignum_sub(&r->souls, sim_cell_u32(c, 9));
-        bignum_sub(&r->souls, sim_cell_u32(c, 1));
+        const SimCellOmnibolge *c = &sim_cell(ox, oy)->omnibolge;
+        bignum_sub(&r->souls, c->released);
+        bignum_sub(&r->souls, c->to_heaven);
+        bignum_sub(&r->souls, c->kept);
         structure_clear_area(ox, oy, size, flags);
         break;
     }
@@ -443,7 +443,7 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
                 list[n][0] = list[n][1] = 0xff;
             }
         }
-        uint32_t mask = sim_cell_u32(sim_cell(ox, oy - 1), 2);
+        uint32_t mask = sim_cell(ox, oy - 1)->port_part.water_mask;
         unsigned bit = 0;
         for (int cx = ox; cx < ox + size; cx++)
             for (int cy = oy; cy > oy - size; cy--) {
@@ -543,7 +543,7 @@ bool structure_destroy(int x, int y, unsigned sound, unsigned flags)
         world_select_plane(plane);
         break;
     case 19: {
-        if (sim_cell_u32(sim_cell(ox, oy), 1) != 0) { /* a bank with loans out */
+        if (sim_cell(ox, oy)->bank.loan != 0) { /* a bank with loans out */
             if (!forced && !noask)
                 hook_sound(0x10021, 2);
             return false;

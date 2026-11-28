@@ -58,29 +58,27 @@ static int32_t grp_next(unsigned g) { return (int32_t)grp(g)->next; }
 static uint32_t umin(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
 /* ---- Small sim-cell accessors (0x458592-0x45866a, 0x45aea5-0x45af7e) -----
- * Road cells (set 12): +1 low half = mark of the last group that walked
- * the cell. Gates (set 13): +9 low half = the same mark. Set-9 buildings:
- * +9 high half = the group that reached it, +9 low half its mark. */
+ * Road cells (set 12): mark of the last group that walked the cell. Gates
+ * (set 13): the same mark. Ports (set 9): the group that reached it and
+ * its mark. (The original masks the halves of the u32 holding both; marks
+ * and groups are group indices, < 0x2000.) */
 
 /* 0x458592 */
-static unsigned road_mark(int x, int y) { return sc_u32(x, y, 1) & 0xffff; }
+static unsigned road_mark(int x, int y) { return sc(x, y)->road.mark; }
 /* 0x4585ce */
-static unsigned gate_mark(int x, int y) { return sc_u32(x, y, 9) & 0xffff; }
+static unsigned gate_mark(int x, int y) { return sc(x, y)->gate.mark; }
 /* 0x45860a */
-static void road_mark_set(int x, int y, unsigned v) { sc_set_u32(x, y, 1, (sc_u32(x, y, 1) & 0xffff0000u) | v); }
+static void road_mark_set(int x, int y, unsigned v) { sc_w(x, y)->road.mark = (uint16_t)v; }
 /* 0x45866a */
-static void gate_mark_set(int x, int y, unsigned v) { sc_set_u32(x, y, 9, (sc_u32(x, y, 9) & 0xffff0000u) | v); }
+static void gate_mark_set(int x, int y, unsigned v) { sc_w(x, y)->gate.mark = (uint16_t)v; }
 /* 0x45aea5 */
-static unsigned portal_group(int x, int y) { return sc_u32(x, y, 9) >> 16; }
+static unsigned portal_group(int x, int y) { return sc(x, y)->port.group; }
 /* 0x45aedf */
-static unsigned portal_mark(int x, int y) { return sc_u32(x, y, 9) & 0xffff; }
+static unsigned portal_mark(int x, int y) { return sc(x, y)->port.mark; }
 /* 0x45af1b */
-static void portal_group_set(int x, int y, unsigned g)
-{
-    sc_set_u32(x, y, 9, (sc_u32(x, y, 9) & 0xffff) | (uint32_t)g << 16);
-}
+static void portal_group_set(int x, int y, unsigned g) { sc_w(x, y)->port.group = (uint16_t)g; }
 /* 0x45af7e */
-static void portal_mark_set(int x, int y, unsigned v) { sc_set_u32(x, y, 9, (sc_u32(x, y, 9) & 0xffff0000u) | v); }
+static void portal_mark_set(int x, int y, unsigned v) { sc_w(x, y)->port.mark = (uint16_t)v; }
 
 /* The map object slot of the "SOULs lost here" marker of a category
  * (0x5f7400[], saved; index 8 is 0x5f7408, a slot game_reset_world
@@ -561,23 +559,24 @@ static void group_merge(unsigned g, unsigned other)
     }
 }
 
-/* 0x45cd7f: the chain's SOULs pass the road cell: +9 (this pass) and +5
- * (traffic) count them. */
+/* 0x45cd7f: the chain's SOULs pass the road cell: its traffic of this
+ * pass and its total count them. */
 static void road_add_traffic(int x, int y, int32_t g)
 {
     if (g < 0)
         return;
     do {
         uint32_t n = grp((unsigned)g)->count;
-        sc_add_u32(x, y, 9, n);
-        sc_add_u32(x, y, 5, n);
+        SimCell *c = sc_w(x, y);
+        c->road.traffic += n;
+        c->road.traffic_total += n;
         g = grp_next((unsigned)g);
     } while (g > 0);
 }
 
 /* ---- Buildings that take SOULs ------------------------------------------------- */
 
-/* 0x459fa3: the zone building's SOUL-years (+10) grow by the age of the
+/* 0x459fa3: the zone building's SOUL-years grow by the age of the
  * newcomers (the chain's ages weighted by its share of `added`). */
 static void zone_add_years(int x, int y, int32_t g, uint32_t added, uint32_t total)
 {
@@ -589,7 +588,7 @@ static void zone_add_years(int x, int y, int32_t g, uint32_t added, uint32_t tot
         sum += (uint32_t)s->age * mul_div_clamp(s->count, total, added);
         g = (int32_t)s->next;
     } while (g > 0);
-    sc_add_u32(x, y, 10, sum);
+    sc_w(x, y)->zone.soul_years += sum;
 }
 
 /* 0x45a065: SOULs in a zone building (sum over its footprint for the
@@ -597,12 +596,14 @@ static void zone_add_years(int x, int y, int32_t g, uint32_t added, uint32_t tot
 static uint32_t building_pop(unsigned entry, uint8_t x, uint8_t y)
 {
     if (entry < 0x60)
-        return sc_u32(x, y, 2) + sc_u32(x, y, 6);
+        return sc(x, y)->zone.perm + sc(x, y)->zone.temp;
     unsigned n = entry < 0x6d ? 2 : entry < 0x6f ? 3 : 4;
     uint32_t sum = 0;
     for (unsigned cx = x; cx < x + n; cx++)
-        for (int cy = y; (int)y - (int)n < cy; cy--)
-            sum += sc_u32((int)(uint8_t)cx, (int)(uint8_t)cy, 2) + sc_u32((int)(uint8_t)cx, (int)(uint8_t)cy, 6);
+        for (int cy = y; (int)y - (int)n < cy; cy--) {
+            const SimCell *c = sc((int)(uint8_t)cx, (int)(uint8_t)cy);
+            sum += c->zone.perm + c->zone.temp;
+        }
     return sum;
 }
 
@@ -753,8 +754,10 @@ static uint16_t zone_absorb(uint8_t x, uint8_t y, unsigned g, uint8_t entry, uin
                     }
                 }
             }
-            if (kinds[i] == 7)
-                sc_set_u8(cx, cy, 1, (uint8_t)((sc_u8(cx, cy, 1) & 0xf0) | k));
+            if (kinds[i] == 7) {
+                SimCell *c = sc_w(cx, cy);
+                c->zone.kind_happiness = (uint8_t)((c->zone.kind_happiness & 0xf0) | k);
+            }
             added += np + nt;
             souls_stats.to_zones += np + nt;
             uint32_t before = walk_total;
@@ -806,30 +809,30 @@ static uint16_t zone_absorb(uint8_t x, uint8_t y, unsigned g, uint8_t entry, uin
 }
 
 /* 0x45b397: training centre (set 8): temporary SOULs (categories 7-13)
- * join, each category with the building's chance (+0xd percent). */
+ * join, each category with the building's chance (accept percent). */
 static void training_absorb(int x, int y, unsigned g)
 {
     unsigned e = mc_entry(x, y);
-    if (sc_u8(x, y, 0xd) & 0x80)
+    if (sc(x, y)->training.accept & SIM_TRAINING_INACTIVE)
         return;
     uint32_t cap = e < 6 ? g_tables.set8[e].capacity : 0;
     bool whole = mc_bit2(x, y) == 0;
-    uint32_t room = (whole ? cap : (uint32_t)((int32_t)cap >> 1)) - sc_u32(x, y, 1);
+    uint32_t room = (whole ? cap : (uint32_t)((int32_t)cap >> 1)) - sc(x, y)->training.trainees;
     if ((int32_t)room <= 0)
         return;
     unsigned c = 7;
     uint32_t before = walk_total;
     do {
-        if (walk_cat[c] != 0 && rand_range(0, 99) < (int)sc_u8(x, y, 0xd)) {
+        if (walk_cat[c] != 0 && rand_range(0, 99) < (int)sc(x, y)->training.accept) {
             if (room < walk_cat[c]) {
                 walk_cat[c] -= room;
                 walk_total -= room;
-                sc_set_u32(x, y, 1, whole ? cap : (uint32_t)((int32_t)cap >> 1));
+                sc_w(x, y)->training.trainees = whole ? cap : (uint32_t)((int32_t)cap >> 1);
                 room = 0;
             } else {
                 walk_total -= walk_cat[c];
                 room -= walk_cat[c];
-                sc_add_u32(x, y, 1, walk_cat[c]);
+                sc_w(x, y)->training.trainees += walk_cat[c];
                 walk_cat[c] = 0;
                 mask_clear(g, c);
                 walk_cat_age[c - 7] = grp(g)->age;
@@ -849,18 +852,18 @@ static void gate_absorb(int x, int y, unsigned g)
     uint32_t cap = i < 8 ? g_tables.set13[i].capacity : 0;
     if (mc_bit2(x, y))
         cap = (uint32_t)((int32_t)cap >> 1);
-    uint32_t room = cap - sc_u32(x, y, 1);
+    uint32_t room = cap - sc(x, y)->gate.souls;
     if ((int32_t)room <= 0 || walk_cat[15] == 0)
         return;
     uint32_t before = walk_total;
     if (room < walk_cat[15]) {
         walk_cat[15] -= room;
         walk_total -= room;
-        sc_set_u32(x, y, 1, cap);
+        sc_w(x, y)->gate.souls = cap;
     } else {
         walk_total -= walk_cat[15];
         room = walk_cat[15];
-        sc_add_u32(x, y, 1, walk_cat[15]);
+        sc_w(x, y)->gate.souls += walk_cat[15];
         walk_cat[15] = 0;
         grp(g)->mask &= 0x7fff;
         walk_cat_age[8] = grp(g)->age;
@@ -874,26 +877,26 @@ static void gate_absorb(int x, int y, unsigned g)
         walk_track = soultrack_arrive(x, y, g);
 }
 
-/* 0x45b8ee: Karma station (set 17, if +9 is set): category-14 SOULs
- * board (capacity by the +10 byte). Returns 0x4000 if all did. */
+/* 0x45b8ee: Karma station (set 17, if a rail reaches it): category-14
+ * SOULs board (capacity by its spec). Returns 0x4000 if all did. */
 static uint16_t station_absorb(int x, int y, unsigned g)
 {
     uint16_t res = 0;
-    if (sc_u8(x, y, 9) == 0)
+    if (sc(x, y)->station.rail == 0)
         return 0;
-    unsigned idx = sc_u8(x, y, 10);
+    unsigned idx = sc(x, y)->station.spec;
     uint32_t cap = idx < 6 ? g_tables.set17[idx].capacity : 0;
-    uint32_t room = cap - sc_u32(x, y, 1);
+    uint32_t room = cap - sc(x, y)->station.souls;
     if ((int32_t)room <= 0)
         return 0;
     uint32_t before = walk_total;
     if (room < walk_cat[14]) {
         walk_cat[14] -= room;
         walk_total -= room;
-        sc_set_u32(x, y, 1, cap);
+        sc_w(x, y)->station.souls = cap;
     } else {
         walk_total -= walk_cat[14];
-        sc_add_u32(x, y, 1, walk_cat[14]);
+        sc_w(x, y)->station.souls += walk_cat[14];
         walk_cat[14] = 0;
         grp(g)->mask &= 0xbfff;
         walk_cat_age[8] = grp(g)->age;
@@ -905,21 +908,23 @@ static uint16_t station_absorb(int x, int y, unsigned g)
     return res;
 }
 
-/* 0x45bac5: Omnibolge / Love Domes (set 5), once per group: takes +0xd
- * percent of every category (scaled down to the room left), out of the
- * ledger into the realm's SOUL pool (souls bignum) and its cell counters
- * (+1 for beliefs j & 7 < 5, Hell's +9 for j & 3 == 0, else +5).
+/* 0x45bac5: Omnibolge / Love Domes (set 5), once per group: takes its
+ * accept percent of every category (scaled down to the room left), out of
+ * the ledger into the realm's SOUL pool (souls bignum) and its cell
+ * counters (kept for beliefs j & 7 < 5, Hell's to_heaven for j & 3 == 0,
+ * else released).
  * Returns 0xffff (or 0 when it can't take any). */
 static uint16_t omnibolge_absorb(int x, int y, unsigned g)
 {
     PlaneStats *r = realm_cur();
-    if (sc_u16(x, y, 0xe) == (uint16_t)g)
+    if (sc(x, y)->omnibolge.last_group == (uint16_t)g)
         return 0xffff;
-    sc_set_u16(x, y, 0xe, (uint16_t)g);
+    sc_w(x, y)->omnibolge.last_group = (uint16_t)g;
     unsigned e = mc_entry(x, y);
     uint32_t cap = e < 6 ? g_tables.set5[e].capacity : 0;
-    uint32_t room = cap - (sc_u32(x, y, 5) + sc_u32(x, y, 9) + sc_u32(x, y, 1));
-    uint8_t pct = sc_u8(x, y, 0xd);
+    const SimCell *o = sc(x, y);
+    uint32_t room = cap - (o->omnibolge.released + o->omnibolge.to_heaven + o->omnibolge.kept);
+    uint8_t pct = o->omnibolge.accept;
     if (pct == 0 || room == 0)
         return 0;
     bool all = false;
@@ -956,11 +961,11 @@ static uint16_t omnibolge_absorb(int x, int y, unsigned g)
             got += t;
             bignum_add(&r->souls, t);
             if ((j & 7) < 5)
-                sc_add_u32(x, y, 1, t);
+                sc_w(x, y)->omnibolge.kept += t;
             else if (g_world.plane == GS_PLANE_HELL && (j & 3) == 0)
-                sc_add_u32(x, y, 9, t);
+                sc_w(x, y)->omnibolge.to_heaven += t;
             else
-                sc_add_u32(x, y, 5, t);
+                sc_w(x, y)->omnibolge.released += t;
         }
         uint32_t u = umin(umin(walk_cat[c], tk), walk_total);
         walk_cat[c] -= u;
@@ -983,13 +988,13 @@ static uint16_t omnibolge_absorb(int x, int y, unsigned g)
 /* 0x45c038: the walking group stands on road cell (x, y) and looks at
  * every building cell within Manhattan distance 3 (only 1 deep where the
  * road continues to the side), rows or columns first and each in a random
- * direction (CRT rand parity). The road cell's +0xe gets the categories
- * the buildings around could take next time. Returns 1 if the group is
- * empty. */
+ * direction (CRT rand parity). The road cell's `wants` gets the
+ * categories the buildings around could take next time. Returns 1 if the
+ * group is empty. */
 static int road_look_around(uint8_t x, uint8_t y, unsigned g)
 {
     PlaneStats *r = realm_cur();
-    uint16_t old = sc_u16(x, y, 0xe);
+    uint16_t old = sc(x, y)->road.wants;
     uint16_t res = 0;
     uint8_t lx = x, hx = x, ly = y, hy = y;
     int8_t sx = 1, sy = 1;
@@ -1078,7 +1083,7 @@ static int road_look_around(uint8_t x, uint8_t y, unsigned g)
                 int ox = (int8_t)px, oy = (int8_t)py;
                 unsigned set = mc(ox, oy) >> 27;
                 if (set == 0) {
-                    uint8_t bx = sc_u8(ox, oy, 10), by = sc_u8(ox, oy, 11);
+                    uint8_t bx = sc(ox, oy)->part.origin_x, by = sc(ox, oy)->part.origin_y;
                     ox = (int8_t)bx;
                     oy = (int8_t)by;
                     set = mc(ox, oy) >> 27;
@@ -1097,14 +1102,14 @@ static int road_look_around(uint8_t x, uint8_t y, unsigned g)
                         portal_group_set(ox, oy, g);
                         unsigned e = mc_entry(ox, oy);
                         uint32_t cap = e < 6 ? g_tables.set9[e].capacity : 0;
-                        uint32_t free_ = cap - sc_u32(ox, oy, 1);
+                        uint32_t free_ = cap - sc(ox, oy)->port.souls;
                         if (g_state.unk_5bb10c < free_) {
                             g_state.unk_5bb10c = free_;
                             g_state.unk_626594 = g_state.unk_57e1ac;
                             g_state.unk_63041c = (uint8_t)ox;
                             g_state.unk_630424 = (uint8_t)oy;
                         }
-                        if (cap != sc_u32(ox, oy, 1))
+                        if (cap != sc(ox, oy)->port.souls)
                             res = 0xffff;
                         break;
                     }
@@ -1156,7 +1161,7 @@ static int road_look_around(uint8_t x, uint8_t y, unsigned g)
             px = (uint8_t)(px + sx);
         }
     } while (more);
-    sc_set_u16(x, y, 0xe, res);
+    sc_w(x, y)->road.wants = res;
     SoulGroup *s = grp(g);
     if (walk_track != 0 && ((s->mask & walk_track) != walk_track || s->mask == 0 || walk_total == 0)) {
         for (unsigned c = 0; c < 16; c++) {
@@ -1306,7 +1311,7 @@ static int road_walk(uint8_t x, uint8_t y, unsigned g, int8_t dir, unsigned mark
         road_add_traffic(x, y, (int32_t)g);
         road_mark_set(x, y, mark);
         int done = 0;
-        if (grp(g)->mask & sc_u16(x, y, 0xe))
+        if (grp(g)->mask & sc(x, y)->road.wants)
             done = road_look_around(x, y, g);
         if (done) {
             walk_depth--;
@@ -1380,7 +1385,7 @@ static int road_walk(uint8_t x, uint8_t y, unsigned g, int8_t dir, unsigned mark
         if (nx >= 0 && nx < 100 && ny >= 0 && ny < 100 && !mc_shade(nx, ny)) {
             unsigned s = mc_set(nx, ny);
             if (s == 0) {
-                int8_t ox = (int8_t)sc_u8(nx, ny, 10), oy = (int8_t)sc_u8(nx, ny, 11);
+                int8_t ox = (int8_t)sc(nx, ny)->part.origin_x, oy = (int8_t)sc(nx, ny)->part.origin_y;
                 if (mc_set(ox, oy) == 13 && gate_mark(ox, oy) != mark)
                     found |= gate_walk((uint8_t)ox, (uint8_t)oy, g, mark) & 0xff;
             } else if (s == 12) {
@@ -1464,14 +1469,14 @@ static int take_portal(int8_t px, int8_t py, unsigned g, int cx, int cy, int *ox
         uint8_t sx = r->unk_78c4[k & 127][0], sy = r->unk_78c4[k & 127][1];
         if (portal_group(sx, sy) == g && portal_mark(sx, sy) != g) {
             portal_mark_set(sx, sy, g);
-            uint32_t load = sc_u32(sx, sy, 1);
+            uint32_t load = sc(sx, sy)->port.souls;
             unsigned e = mc_entry(sx, sy);
             uint32_t cap = e < 6 ? g_tables.set9[e].capacity : 0;
             if ((int32_t)cap < (int32_t)(load + left)) {
                 left -= cap - load;
-                sc_set_u32(sx, sy, 1, cap);
+                sc_w(sx, sy)->port.souls = cap;
             } else {
-                sc_add_u32(sx, sy, 1, left);
+                sc_w(sx, sy)->port.souls += left;
                 left = 0;
             }
             if (left == 0)
@@ -1554,25 +1559,27 @@ static void flow_clear_cells(void)
             }
             switch (mc_set(x, y)) {
             case 5:
-                sc_set_u16(x, y, 0xe, 0);
+                sc_w(x, y)->omnibolge.last_group = 0;
                 break;
-            case 9:
-                sc_set_u32(x, y, 9, 0);
-                sc_set_u32(x, y, 1, 0);
-                sc_set_u8(x, y, 0xe, 1);
+            case 9: {
+                SimCell *c = sc_w(x, y);
+                c->port.mark = 0, c->port.group = 0;
+                c->port.souls = 0;
+                c->port.unk_0e = 1;
                 portal_group_set(x, y, 0);
                 portal_mark_set(x, y, 0);
                 break;
+            }
             case 12:
                 road_mark_set(x, y, 0);
-                sc_set_u32(x, y, 9, 0);
-                sc_set_u16(x, y, 0xe, 0xffff);
+                sc_w(x, y)->road.traffic = 0;
+                sc_w(x, y)->road.wants = 0xffff;
                 break;
             case 13:
                 gate_mark_set(x, y, 0);
                 break;
             case 17:
-                sc_set_u32(x, y, 1, 0);
+                sc_w(x, y)->station.souls = 0;
                 break;
             default:
                 break;
@@ -1653,8 +1660,9 @@ bool souls_flow(unsigned max_groups)
     for (int x = 0; x < 100; x++)
         for (int y = 0; y < 100; y++)
             if (mc_set(x, y) == 17) {
-                sc_set_u32(x, y, 5, sc_u32(x, y, 1));
-                sc_set_u32(x, y, 1, 0);
+                SimCell *c = sc_w(x, y);
+                c->station.souls_last = c->station.souls;
+                c->station.souls = 0;
             }
     settle_arrivals();
     for (int c = 0; c < 16; c++) {

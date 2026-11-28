@@ -502,7 +502,7 @@ static void test_save(const char *path)
             world_select_plane(pl);
             for (int y = 0; y < 100; y++)
                 for (int x = 0; x < 100; x++)
-                    burning += cell_tileset(x, y) == 2 && sim_cell(x, y)->b[1] > 0xf4;
+                    burning += cell_tileset(x, y) == 2 && sim_cell(x, y)->water.fire > 0xf4;
         }
         printf("  bankrupt   80 steps, %d cells burning\n", burning);
         check_objmap("bankruptcy");

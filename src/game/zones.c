@@ -5,6 +5,7 @@
  * groups, and the arrivals at Gates and siphons. Overview in game/souls.h.
  */
 #include <stdlib.h>
+#include <string.h>
 
 #include "game/build.h" /* g_build.special_pos */
 #include "game/realm.h"
@@ -196,13 +197,18 @@ int souls_zone_exit_cat(uint8_t kind, uint8_t j)
 }
 
 /* 0x5fa660[j]: the original reads 4 entries and, for j >= 4, the u32s
- * that follow (the start of Hell's sim cells, 0x5fa670). */
+ * that follow: the first 16 bytes of Hell's sim cells (0x5fa670), raw,
+ * whatever their fields. */
 static uint32_t planet_weight_total(int j)
 {
     if (j >= 0 && j < 4)
         return g_state.unk_5fa660[j];
-    if (j >= 4 && j < 8)
-        return sim_cell_u32(&g_state.plane[GS_PLANE_HELL].sim[0], (j - 4) * 4 > 14 ? 14 : (j - 4) * 4);
+    if (j >= 4 && j < 8) {
+        uint8_t raw[sizeof(SimCell)];
+        memcpy(raw, &g_state.plane[GS_PLANE_HELL].sim[0], sizeof raw);
+        const uint8_t *p = raw + (j - 4) * 4;
+        return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    }
     return 0;
 }
 /* 0x5bb210 + (j - 1) * 0x1c + k * 4: three 7-entry tables (j 1..3);
@@ -323,7 +329,7 @@ static void footprint_next(int i, uint8_t *cx, uint8_t *cy)
 }
 
 /* One step of the departure test: of `share` residents, how many leave
- * by chance (0x45f382: the cell's +0x11 rate per 0x421, times the realm's
+ * by chance (0x45f382: the cell's exit_rate per 0x421, times the realm's
  * unk_80f8 percent, rounded up by a draw when 0). */
 static uint32_t departures(uint8_t rate, uint8_t pct, uint32_t share, uint32_t limit)
 {
@@ -342,7 +348,7 @@ static uint32_t departures(uint8_t rate, uint8_t pct, uint32_t share, uint32_t l
  * v[0] and v[1] are due: v[0] leave in proportion, of v[1] a rate-based
  * part. Leavers go on to the next place (zone_exit_cat) on the nearest
  * road; without a road they are lost. The rest of the share counts age
- * steps in unk_04 for 0x445416. The building's SOUL-years (+10) shrink. */
+ * steps in unk_04 for 0x445416. The building's SOUL-years shrink. */
 static void zone_cell_update(uint8_t x, uint8_t y)
 {
     PlaneStats *r = realm_cur();
@@ -350,7 +356,7 @@ static void zone_cell_update(uint8_t x, uint8_t y)
     if (pop == 0)
         return;
     uint32_t yps = realm_building_years_per_soul(x, y);
-    uint32_t rem = sc_u32(x, y, 10) % pop;
+    uint32_t rem = sc(x, y)->zone.soul_years % pop;
     uint32_t left_total = 0;
     unsigned e = mc_entry(x, y);
     uint8_t size = (uint8_t)tile_index_footprint(e);
@@ -362,11 +368,11 @@ static void zone_cell_update(uint8_t x, uint8_t y)
     int rx, ry;
     bool noroad = souls_area_search(x, y, size, 3, &rx, &ry) == AREA_NONE;
     uint8_t cx = x, cy = y;
-    uint8_t rate = sc_u8(x, y, 0x11);
+    uint8_t rate = sc(x, y)->zone.exit_rate;
     for (int i = 0; i < nk; i++) {
         uint8_t k = kinds[i];
         uint32_t perm;
-        if (k != 7 && (perm = sc_u32(x, y, 2)) != 0) {
+        if (k != 7 && (perm = sc(x, y)->zone.perm) != 0) {
             for (int j = 0; j < 16; j++) {
                 uint32_t w;
                 if (!((j < 8 || j > 11) && (w = r->unk_77e0[j]) != 0))
@@ -400,7 +406,7 @@ static void zone_cell_update(uint8_t x, uint8_t y)
                     d = a;
                 got += d;
                 if (d != 0)
-                    d = departures(sc_u8(x, y, 0x11), pct, d, share);
+                    d = departures(sc(x, y)->zone.exit_rate, pct, d, share);
                 if (a < d)
                     d = a;
                 if (share < got + d)
@@ -432,7 +438,7 @@ static void zone_cell_update(uint8_t x, uint8_t y)
                 }
                 if (got < share) {
                     share -= got;
-                    uint32_t st = departures(sc_u8(x, y, 0x11), pct, share, share);
+                    uint32_t st = departures(sc(x, y)->zone.exit_rate, pct, share, share);
                     h->unk_04 += st;
                 }
             }
@@ -441,14 +447,14 @@ static void zone_cell_update(uint8_t x, uint8_t y)
     }
     (void)rate;
     if (left_total != 0) {
-        uint32_t d = sc_u32(x, y, 10);
+        uint32_t d = sc(x, y)->zone.soul_years;
         if (yps * left_total <= d)
             d = yps * left_total;
-        sc_set_u32(x, y, 10, sc_u32(x, y, 10) - d);
-        d = sc_u32(x, y, 10);
+        sc_w(x, y)->zone.soul_years -= d;
+        d = sc(x, y)->zone.soul_years;
         if (rem >> 1 <= d)
             d = rem >> 1;
-        sc_set_u32(x, y, 10, sc_u32(x, y, 10) - d);
+        sc_w(x, y)->zone.soul_years -= d;
     }
     if (noroad && left_total != 0) {
         r->unk_8113 += left_total;
@@ -477,7 +483,7 @@ void souls_zone_evict(int x, int y, uint32_t n)
         uint8_t k = kinds[i];
         if (k != 7) {
             for (int pass = 0; pass < 2; pass++) {
-                uint32_t have = pass == 0 ? sc_u32(cx, cy, 6) : sc_u32(cx, cy, 2);
+                uint32_t have = pass == 0 ? sc(cx, cy)->zone.temp : sc(cx, cy)->zone.perm;
                 uint32_t take;
                 if (pop == n)
                     take = have;
@@ -572,17 +578,18 @@ void souls_zone_evict(int x, int y, uint32_t n)
 }
 
 /* 0x4606cf: an Omnibolge / Love Domes cell (set 5) lets 1/20 of its SOULs
- * (+5; in Hell also +9, which go on to Heaven) out of the realm's pool. */
+ * (released; in Hell also to_heaven, which go on to Heaven) out of the
+ * realm's pool. */
 static void omnibolge_drain(int x, int y)
 {
     PlaneStats *r = realm_cur();
-    uint32_t d = sc_u32(x, y, 5) / 20;
-    sc_set_u32(x, y, 5, sc_u32(x, y, 5) - d);
+    uint32_t d = sc(x, y)->omnibolge.released / 20;
+    sc_w(x, y)->omnibolge.released -= d;
     bignum_sub(&r->souls, d);
     if (g_world.plane == GS_PLANE_HELL) {
-        d = sc_u32(x, y, 9) / 20;
+        d = sc(x, y)->omnibolge.to_heaven / 20;
         souls_to_heaven += d;
-        sc_set_u32(x, y, 9, sc_u32(x, y, 9) - d);
+        sc_w(x, y)->omnibolge.to_heaven -= d;
         bignum_sub(&r->souls, d);
     }
 }
@@ -672,14 +679,14 @@ void souls_gate_arrivals(void)
                 continue;
             uint32_t t = mul_div_clamp(r->unk_7a08[c].unk_00, total, share);
             if (t != 0) {
-                sc_add_u32(px, py, 1, t);
+                sc_w(px, py)->gate.souls += t;
                 souls_gate_arrived += t;
                 r->unk_810b += t;
                 soul_group_add(t, c, rx, ry);
             }
         }
         if (cap < total)
-            sc_set_u32(px, py, 1, c54);
+            sc_w(px, py)->gate.souls = c54;
     }
 }
 
@@ -707,8 +714,8 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
         if (mc_shade(px, py))
             continue;
         uint32_t cap = gate_capacity(px, py);
-        if (cap < sc_u32(px, py, 1) + n) {
-            uint32_t room = cap - sc_u32(px, py, 1);
+        if (cap < sc(px, py)->gate.souls + n) {
+            uint32_t room = cap - sc(px, py)->gate.souls;
             int rx, ry;
             if (best < room && souls_area_search(px, py, gate_size(px, py), 1, &rx, &ry) != AREA_NONE) {
                 by = py;
@@ -731,7 +738,7 @@ bool souls_gate_spawn(uint32_t n, unsigned cat, int j)
         fx = ax;
         fy = ay;
     }
-    sc_add_u32(px, py, 1, n);
+    sc_w(px, py)->gate.souls += n;
     if ((int8_t)j >= 0)
         r->unk_7a08[cat & 15].v[j & 15] += n;
     r->unk_7a08[cat & 15].unk_00 += n;
@@ -749,8 +756,8 @@ static void special_pos(int i, int *x, int *y)
     *y = g_build.special_pos[i][1];
 }
 
-/* 0x460b16: each siphon (set 30) puts the SOULs it holds (+1) back on a
- * road (+0xd/+0xe remember it), the realm's waiting categories
+/* 0x460b16: each siphon (set 30) puts the SOULs it holds back on a
+ * road (road_x/road_y remember it), the realm's waiting categories
  * (unk_7ef0[]) in proportion; a siphon over its limit (capacity * 42,
  * halved in Hell near special structure 8, doubled in Heaven near 3 when
  * those are active, g_state.unk_638668) bursts. */
@@ -799,11 +806,11 @@ void souls_siphon_release(void)
                 if (abs((sx + 1) - x) + abs((sy - 1) - y) < 12)
                     lim = cap * 0x54;
             }
-            if (lim < sc_u32(x, y, 9))
+            if (lim < sc(x, y)->limbo.served)
                 structure_destroy(x, y, 3, 0);
-            uint32_t cnt = sc_u32(x, y, 1);
+            uint32_t cnt = sc(x, y)->limbo.souls;
             if (cnt != 0) {
-                int8_t tx = (int8_t)sc_u8(x, y, 0xd), ty = (int8_t)sc_u8(x, y, 0xe);
+                int8_t tx = sc(x, y)->limbo.road_x, ty = sc(x, y)->limbo.road_y;
                 int rx = AREA_NONE, ry = AREA_NONE;
                 bool search = false;
                 if (tx < 0) {
@@ -825,8 +832,8 @@ void souls_siphon_release(void)
                 if (search) {
                     found = true;
                     if (souls_area_search(x, y, size, 0x62, &rx, &ry) != AREA_NONE) {
-                        sc_set_u8(x, y, 0xd, (uint8_t)rx);
-                        sc_set_u8(x, y, 0xe, (uint8_t)ry);
+                        sc_w(x, y)->limbo.road_x = (int8_t)rx;
+                        sc_w(x, y)->limbo.road_y = (int8_t)ry;
                     }
                 }
                 if (rx != AREA_NONE) {
@@ -839,7 +846,7 @@ void souls_siphon_release(void)
                         }
                     }
                 }
-                sc_set_u32(x, y, 1, 0);
+                sc_w(x, y)->limbo.souls = 0;
             }
             if (--left == 0) {
                 r->unk_7f38 = 0;

@@ -65,9 +65,13 @@ static inline bool pennies_less(int64_t v)
 
 static void pay(int32_t v) { bignum_sub(&g_state.pennies, (uint32_t)v); }
 
-static void sim_zero(int x, int y, int off, int n)
+/* clears the cell's fields, all but the flags (byte 0) */
+static void sim_clear_fields(int x, int y)
 {
-    memset(&sim_cell(x, y)->b[off], 0, (size_t)n);
+    SimCell *c = sim_cell(x, y);
+    uint8_t flags = c->flags;
+    memset(c, 0, sizeof *c);
+    c->flags = flags;
 }
 
 /* 0x44add1 */
@@ -244,7 +248,7 @@ static bool place_set9(int x, int y, unsigned index, int size)
                 break;
             case 2:
                 water++;
-                wb = sim_cell(cx, cy)->b[1];
+                wb = sim_cell(cx, cy)->water.fire;
                 mask |= 1u << (bit & 31);
                 break;
             case 14:
@@ -261,13 +265,13 @@ static bool place_set9(int x, int y, unsigned index, int size)
     if (!land || !water)
         return false;
     map_stamp_building(x, y, 9, index, size, true);
-    SimCell *s = sim_cell(x, y);
-    s->b[0xf] = wb;
-    sim_cell_set_u32(sim_cell(x, y - 1), 2, mask); /* the water bits live in the part cell above */
-    sim_cell_set_u32(s, 1, 0);
-    sim_cell_set_u32(s, 5, 0);
-    s->b[0xd] = 3;
-    s->b[0xe] = 1;
+    SimCellPort *s = &sim_cell(x, y)->port;
+    s->river = wb;
+    sim_cell(x, y - 1)->port_part.water_mask = mask; /* the water bits live in the part cell above */
+    s->souls = 0;
+    s->souls_last = 0;
+    s->unk_0d = 3;
+    s->unk_0e = 1;
     unsigned n = list[0][0], i = 1;
     bool done = false;
     if (n != 0) {
@@ -397,9 +401,9 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         if (cell_tileset(x, y) != 12)
             return false;
         SimCell *s = sim_cell(x, y);
-        if (s->b[0xd] & 1)
+        if (s->road.ornament & SIM_ROAD_ORNAMENT)
             return false;
-        s->b[0xd] |= 1;
+        s->road.ornament |= SIM_ROAD_ORNAMENT;
         int slot = g_build_hooks.road_ornament_slot ? (int)g_build_hooks.road_ornament_slot() : 0;
         mapobj_mark_cells(x, y, 1, slot, 1);
         redraw(x, y, 1);
@@ -499,7 +503,7 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
     g_build.map_dirty = 1;
     for (int cx = x; cx < x + size; cx++)
         for (int cy = y; cy > y - size; cy--)
-            sim_zero(cx, cy, 1, 0x11);
+            sim_clear_fields(cx, cy);
     map_stamp_building(x, y, set, index, size, true);
 
     SimCell *s = sim_cell(x, y);
@@ -512,9 +516,9 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         snd(plane == GS_PLANE_HEAVEN ? 0x10027 : 0x10028, 2);
         break;
     case 5:
-        sim_cell_set_u32(s, 1, 0), sim_cell_set_u32(s, 5, 0), sim_cell_set_u32(s, 9, 0);
-        s->b[0xd] = 100;
-        sim_cell_set_u16(s, 0xe, 0);
+        s->omnibolge.kept = 0, s->omnibolge.released = 0, s->omnibolge.to_heaven = 0;
+        s->omnibolge.accept = 100;
+        s->omnibolge.last_group = 0;
         vibes_update();
         tint_if_no_access(x, y, size, 3);
         if (plane == GS_PLANE_HEAVEN) {
@@ -526,17 +530,17 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         }
         break;
     case 6:
-        sim_cell_set_u32(s, 1, 0x1234567);
-        s->b[5] = 0xff;
-        memset(&s->b[6], 0xff, 9);
+        s->guide.unk_01 = 0x1234567;
+        s->guide.unk_05 = 0xff;
+        memset(s->guide.unk_06, 0xff, sizeof s->guide.unk_06);
         break;
     case 7:
-        sim_cell_set_u32(s, 1, 0);
+        s->topia.workers = 0;
         snd(plane == GS_PLANE_HEAVEN ? 0x10029 : 0x1002a, 2);
         break;
     case 8:
-        sim_cell_set_u32(s, 1, 0), sim_cell_set_u32(s, 5, 0), sim_cell_set_u32(s, 9, 0);
-        s->b[0xd] = (uint8_t)(100 - (index & 0xfe) * 10);
+        s->training.trainees = 0, s->training.trained_last = 0, s->training.trained_total = 0;
+        s->training.accept = (uint8_t)(100 - (index & 0xfe) * 10);
         tint_if_no_access(x, y, size, 3);
         snd(plane == GS_PLANE_HELL ? 0x10024 : 0x10022, 2);
         break;
@@ -547,14 +551,14 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         break;
     case 12:
         cell_clear_flags(x, y, 2);
-        sim_cell_set_u32(s, 1, 0), sim_cell_set_u32(s, 5, 0), sim_cell_set_u32(s, 9, 0);
-        s->b[0xd] = 0;
-        sim_cell_set_u16(s, 0xe, 0xffff);
+        s->road.mark = 0, s->road.group = 0, s->road.traffic_total = 0, s->road.traffic = 0;
+        s->road.ornament = 0;
+        s->road.wants = 0xffff;
         road_autotile(x, y, true, true, false);
         break;
     case 13:
         tint_if_no_access(x, y, size, 1);
-        sim_cell_set_u32(s, 1, 0), sim_cell_set_u32(s, 5, 0), sim_cell_set_u32(s, 9, 0);
+        s->gate.souls = 0, s->gate.souls_last = 0, s->gate.mark = 0, s->gate.unk_0b = 0;
         vibes_update();
         snd(plane == GS_PLANE_HELL ? 0x10034 : 0x10035, 2);
         break;
@@ -565,20 +569,20 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         for (int cx = x; cx < x + size; cx++)
             for (int cy = y; cy > y - size; cy--)
                 sim_set_zone_kind(cx, cy, (index < 0x5b || index > 0x6f) ? index / 13 : 7);
-        s->b[0xf] = 0x80;
-        s->b[0x10] = (uint8_t)~s->b[0xf];
-        s->b[0xe] = g_build.editor ? 0xff : 0x7f;
-        s->b[0x11] = 0xf;
-        sim_cell_set_u32(s, 6, 0), sim_cell_set_u32(s, 2, 0), sim_cell_set_u32(s, 10, 0);
+        s->zone.temp_focus = 0x80;
+        s->zone.perm_focus = (uint8_t)~s->zone.temp_focus;
+        s->zone.lock = g_build.editor ? 0xff : 0x7f;
+        s->zone.exit_rate = 0xf;
+        s->zone.temp = 0, s->zone.perm = 0, s->zone.soul_years = 0;
         tint_if_no_access(x, y, size, 3);
         if (!detail)
             cell_set_flags(x, y, 0x10);
         break;
     case 17:
-        s->b[9] = 0;
+        s->station.rail = 0;
         cell_set_flags(x, y, 2);
-        sim_cell_set_u32(s, 1, 0), sim_cell_set_u32(s, 5, 0);
-        s->b[10] = (uint8_t)orig_index;
+        s->station.souls = 0, s->station.souls_last = 0;
+        s->station.spec = (uint8_t)orig_index;
         vibes_update();
         g_state.karma_stations++;
         tint_if_no_access(x, y, size, 3);
@@ -589,8 +593,8 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         uint32_t n = r->unk_804b;
         if (n < 20)
             r->unk_79c4[n][0] = (uint8_t)x, r->unk_79c4[n][1] = (uint8_t)y;
-        sim_cell_set_u32(s, 1, 0);
-        s->b[5] = 0, s->b[6] = 0;
+        s->bank.loan = 0;
+        s->bank.years_left = 0, s->bank.rate = 0;
         r->unk_804b++;
         r->unk_8047 += SPEC(set19, index).capacity;
         cell_clear_flags(x, y, 2);
@@ -598,15 +602,15 @@ bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned 
         break;
     }
     case 29:
-        sim_cell_set_u32(s, 1, 0), sim_cell_set_u32(s, 5, 0);
+        s->siphon.charge = 0, s->siphon.network_charge = 0;
         rock_mark(x, y);
-        sim_cell_set_u32(s, 1, (uint32_t)rock_value(x, y));
+        s->siphon.charge = (uint32_t)rock_value(x, y);
         cell_clear_flags(x, y, 2);
         snd(0x1002d, 2);
         break;
     case 30:
-        sim_cell_set_u32(s, 1, 0), sim_cell_set_u32(s, 5, 0), sim_cell_set_u32(s, 9, 0);
-        s->b[0xd] = 0xff, s->b[0xe] = 0xff;
+        s->limbo.souls = 0, s->limbo.souls_last = 0, s->limbo.served = 0;
+        s->limbo.road_x = -1, s->limbo.road_y = -1;
         r->unk_7f30++;
         r->unk_7f34 += SPEC(set30, index).capacity;
         cell_clear_flags(x, y, 2);
@@ -672,10 +676,10 @@ bool build_zone_rect(int x0, int y0, int x1, int y1, int ztool)
 static void road_init_cell(int x, int y)
 {
     map_stamp_building(x, y, 12, g_world.road_entry, 1, true);
-    SimCell *s = sim_cell(x, y);
-    sim_cell_set_u32(s, 1, 0), sim_cell_set_u32(s, 5, 0), sim_cell_set_u32(s, 9, 0);
-    s->b[0xd] = 0;
-    sim_cell_set_u16(s, 0xe, 0xffff);
+    SimCellRoad *s = &sim_cell(x, y)->road;
+    s->mark = 0, s->group = 0, s->traffic_total = 0, s->traffic = 0;
+    s->ornament = 0;
+    s->wants = 0xffff;
     road_autotile(x, y, true, true, false);
     structure_update_access(x, y, 1);
     redraw(x, y, 1);
@@ -1137,7 +1141,7 @@ void road_autotile(int x, int y, bool recurse, bool road, bool keep)
             }
             int skip = 0;
             if (road) {
-                uint32_t traffic = sim_cell_u32(sim_cell(x, y), 9);
+                uint32_t traffic = sim_cell(x, y)->road.traffic;
                 if (traffic > 100000)
                     shape += 0x16;
                 else if (traffic > 1000)
@@ -1181,7 +1185,7 @@ bool cell_is_water(int x, int y)
     if (set != 9 || oy < 1 || oy > 99 || ox > 99)
         return false;
     int n = structure_size(ox, oy);
-    uint32_t mask = sim_cell_u32(sim_cell(ox, oy - 1), 2);
+    uint32_t mask = sim_cell(ox, oy - 1)->port_part.water_mask;
     int bit = (x - ox) * n - y + oy;
     return (mask >> (bit & 31)) & 1;
 }
@@ -1217,7 +1221,7 @@ void water_autotile_all(void)
         for (int y = 0; y < 100; y++)
             if (cell_tileset(x, y) == 2) {
                 water_autotile(x, y);
-                sim_cell(x, y)->b[1] = 0;
+                sim_cell(x, y)->water.fire = 0;
             }
 }
 
@@ -1241,7 +1245,7 @@ void build_zone_blocks(int cmd, bool blocks)
                 unsigned set = cell_tileset(x, y);
                 if (set == 0) {
                     const SimCell *s = sim_cell(x, y);
-                    set = cell_get_flat(s->b[10], s->b[11]) >> 27;
+                    set = cell_get_flat(s->part.origin_x, s->part.origin_y) >> 27;
                 }
                 if (set == 14 || set == 15) {
                     if (!blocks)

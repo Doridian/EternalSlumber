@@ -447,24 +447,24 @@ static void test_microview_zone(const char *stem, int plane)
         CHECK(bad == 0);
     }
     SimCell *s = sim_cell(x, y);
-    int kx = (int)mul_div_clamp(s->b[0x10], 0xff, 99) + 0x40;
+    int kx = (int)mul_div_clamp(s->zone.perm_focus, 0xff, 99) + 0x40;
     kx = kx > 0xa2 ? 0xa3 : kx < 0x41 ? 0x40 : kx;
     CHECK(microview_slider_x() == kx + 10);
     snprintf(what, sizeof what, "micro_change_%s", rn);
     png_win(stem, what, mv);
-    /* drag the funding slider: sim +0x10 = (x - 0x4a) * 0xff / 99, +0xf = -that */
-    uint8_t f10 = s->b[0x10], f0f = s->b[0xf], fe = s->b[0xe];
+    /* drag the funding slider: perm_focus = (x - 0x4a) * 0xff / 99, temp_focus = -that */
+    uint8_t f10 = s->zone.perm_focus, f0f = s->zone.temp_focus, fe = s->zone.lock;
     drag_local(mv, 0x60, 0x6a, 0x90, 0x6a);
     uint8_t want = (uint8_t)mul_div_clamp(0x90 - 0x4a, 99, 0xff);
-    CHECK(s->b[0x10] == want && s->b[0xf] == (uint8_t)-want);
+    CHECK(s->zone.perm_focus == want && s->zone.temp_focus == (uint8_t)-want);
     CHECK(microview_slider_x() == 0x90 - 10 + 10);
     CHECK(g_paused == 0);
-    /* the lock toggles sim +0xe bit 7 */
+    /* the lock toggles SIM_ZONE_LOCKED */
     CHECK(click_button(mv, MICROVIEW_LOCK));
-    CHECK((s->b[0xe] & 0x80) != (fe & 0x80));
+    CHECK((s->zone.lock & SIM_ZONE_LOCKED) != (fe & SIM_ZONE_LOCKED));
     CHECK(click_button(mv, MICROVIEW_LOCK));
-    CHECK(s->b[0xe] == fe);
-    s->b[0x10] = f10, s->b[0xf] = f0f;
+    CHECK(s->zone.lock == fe);
+    s->zone.perm_focus = f10, s->zone.temp_focus = f0f;
     microview_refresh();
     CHECK(click_button(mv, MICROVIEW_PICTURE));
 }
@@ -482,7 +482,7 @@ static void test_microview_bank(const char *stem)
     microview_open(x, y);
     CHECK(click_button(mv, MICROVIEW_CHANGE));
     SimCell *s = sim_cell(x, y);
-    if (sim_cell_u32(s, 1) != 0)
+    if (s->bank.loan != 0)
         return; /* a loan running already */
     SimCell keep = *s;
     Bignum pennies = g_state.pennies;
@@ -492,16 +492,16 @@ static void test_microview_bank(const char *stem)
     png_win(stem, "micro_bank", mv);
     g_answer = 2;
     CHECK(click_button(mv, MICROVIEW_LOAN));
-    CHECK(sim_cell_u32(s, 1) == 0 && bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies));
+    CHECK(s->bank.loan == 0 && bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies));
     g_answer = 1;
     CHECK(click_button(mv, MICROVIEW_LOAN));
     printf("  microview bank (%d,%d): loan of %u taken\n", x, y, amount);
-    CHECK(sim_cell_u32(s, 1) == amount && s->b[5] == 100 && realm_cur()->unk_80ef == loans + 1 && s->b[6] == loans + 1);
+    CHECK(s->bank.loan == amount && s->bank.years_left == 100 && realm_cur()->unk_80ef == loans + 1 && s->bank.rate == loans + 1);
     CHECK(bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies) + amount);
     snprintf(name, sizeof name, "micro_loan");
     png_win(stem, name, mv);
     CHECK(click_button(mv, MICROVIEW_LOAN)); /* repay */
-    CHECK(sim_cell_u32(s, 1) == 0 && realm_cur()->unk_80ef == loans);
+    CHECK(s->bank.loan == 0 && realm_cur()->unk_80ef == loans);
     CHECK(bignum_to_i64(g_state.pennies) == bignum_to_i64(pennies));
     *s = keep;
     g_state.pennies = pennies;
@@ -526,21 +526,21 @@ static void test_microview_training(const char *stem)
     microview_open(x, y);
     CHECK(click_button(mv, MICROVIEW_CHANGE));
     SimCell *s = sim_cell(x, y);
-    uint8_t keep = s->b[0xd];
+    uint8_t keep = s->training.accept;
     unsigned index = microview_state().index;
     uint8_t lo = (uint8_t)((index & 0xfe) * -10 + 0x32);
     png_win(stem, "micro_training", mv);
     /* the slider far right: lo + 50 % */
     drag_local(mv, 0x80, 0xaa, 0xd8, 0xaa);
-    CHECK((s->b[0xd] & 0x7f) == (unsigned)(lo + 0x32 > 0x7f ? (lo + 0x32) & 0x7f : lo + 0x32));
-    CHECK((s->b[0xd] & 0x80) == (keep & 0x80));
+    CHECK((s->training.accept & 0x7f) == (unsigned)(lo + 0x32 > 0x7f ? (lo + 0x32) & 0x7f : lo + 0x32));
+    CHECK((s->training.accept & SIM_TRAINING_INACTIVE) == (keep & SIM_TRAINING_INACTIVE));
     /* the switch */
     CHECK(click_button(mv, MICROVIEW_ACTIVE));
-    CHECK((s->b[0xd] & 0x80) != (keep & 0x80));
+    CHECK((s->training.accept & SIM_TRAINING_INACTIVE) != (keep & SIM_TRAINING_INACTIVE));
     CHECK(click_button(mv, MICROVIEW_ACTIVE));
     printf("  microview training centre (%d,%d): accepting %u..%u%%, slider to %u\n", x, y, lo, lo + 50,
-           s->b[0xd] & 0x7f);
-    s->b[0xd] = keep;
+           s->training.accept & 0x7f);
+    s->training.accept = keep;
     CHECK(click_button(mv, MICROVIEW_PICTURE));
 }
 
@@ -602,8 +602,10 @@ static void test_macro(const char *stem)
             cell_tileset(x, y) == 14 && (cell_index(x, y) / 13 > 7 ? 7u : cell_index(x, y) / 13) == (unsigned)kind;
         if (hit) {
             changed++;
-            bad += s->b[0x10] != focus || s->b[0xf] != (uint8_t)~focus || s->b[0xe] != (o->b[0xe] | 0x80);
-            s->b[0x10] = o->b[0x10], s->b[0xf] = o->b[0xf], s->b[0xe] = o->b[0xe];
+            bad += s->zone.perm_focus != focus || s->zone.temp_focus != (uint8_t)~focus ||
+                   s->zone.lock != (o->zone.lock | SIM_ZONE_LOCKED);
+            s->zone.perm_focus = o->zone.perm_focus, s->zone.temp_focus = o->zone.temp_focus;
+            s->zone.lock = o->zone.lock;
         }
     }
     CHECK(bad == 0 && changed == n);

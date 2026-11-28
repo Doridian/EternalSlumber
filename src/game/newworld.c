@@ -21,7 +21,7 @@ static void water_cell(int x, int y)
 {
     int wm = g_world.water_entry_max;
     map_stamp_building(x, y, 2, (unsigned)rand_range(wm - 3, wm), 1, true);
-    sim_cell(x, y)->b[1] = 0;
+    sim_cell(x, y)->water.fire = 0;
 }
 
 /* 0x44a0d7: a river `width` wide entering at (x, y), flowing by (dx, dy)

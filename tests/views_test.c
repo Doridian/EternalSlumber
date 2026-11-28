@@ -296,7 +296,7 @@ static int expect_zoning(int plane, int x, int y)
     const SimCell *sim = g_state.plane[plane].sim;
     uint32_t c = cells[y * 100 + x];
     if (c >> 27 == 0) {
-        int ox = sim[y * 100 + x].b[10], oy = sim[y * 100 + x].b[11];
+        int ox = sim[y * 100 + x].part.origin_x, oy = sim[y * 100 + x].part.origin_y;
         c = cells[oy * 100 + ox];
     }
     unsigned set = c >> 27, idx = (c >> 16) & 0x7f;

@@ -80,10 +80,10 @@ static int check_footprints(int pl, const char *what)
                 int n = structure_size(ox, oy);
                 if (pl != GS_PLANE_MIDDLE && oset != 18) {
                     const SimCell *sc = sim_cell(x, y);
-                    if (sc->b[10] != ox || sc->b[11] != oy) {
+                    if (sc->part.origin_x != ox || sc->part.origin_y != oy) {
                         if (bad++ < 5)
                             printf("  %s plane %d (%d,%d): sim origin %d,%d != %d,%d (set %u)\n", what, pl, x, y,
-                                   sc->b[10], sc->b[11], ox, oy, oset);
+                                   sc->part.origin_x, sc->part.origin_y, ox, oy, oset);
                     }
                 }
                 if (pl != GS_PLANE_MIDDLE && (x - ox >= n || oy - y >= n)) {

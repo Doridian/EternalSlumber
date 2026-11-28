@@ -148,7 +148,7 @@ static uint32_t expected_road_upkeep(void)
             if (cell_tileset(x, y) != 12 || cell_test_shade(x, y))
                 continue;
             int d = 0;
-            for (uint32_t v = sim_cell_u32(sim_cell(x, y), 9) / 10; v != 0; v /= 10)
+            for (uint32_t v = sim_cell(x, y)->road.traffic / 10; v != 0; v /= 10)
                 d += 2;
             sum += 1u << d;
         }

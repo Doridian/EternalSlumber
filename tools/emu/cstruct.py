@@ -6,8 +6,10 @@ records), and to read the address / offset each field's name or comment
 claims.
 
 Only what those headers use is supported: typedef struct { ... } Name;
-with integer, char, pointer and struct members, multi-dimensional arrays,
-several declarators per line and #define'd array sizes.
+and typedef union { ... } Name; with integer, char, pointer, struct and
+union members, multi-dimensional arrays, several declarators per line and
+#define'd array sizes. Types defined between #pragma pack(push, 1) and
+#pragma pack(pop) are laid out packed in both layouts.
 """
 import re
 
@@ -44,7 +46,9 @@ class Leaf:
 class Headers:
     def __init__(self, *paths):
         self.defines = {}
-        self.structs = {}      # name -> [Member]
+        self.structs = {}      # name -> [Member] (structs and unions)
+        self.unions = set()    # names of the unions
+        self.packed = set()    # names of the types defined under #pragma pack(push, 1)
         for p in paths:
             self._parse(open(p).read())
         self._layout = {}
@@ -56,11 +60,23 @@ class Headers:
                 self.defines[m.group(1)] = self.eval(v)
             except Exception:
                 pass
-        # typedef struct [Tag] { body } Name;
-        for m in re.finditer(r'typedef\s+struct\s*\w*\s*\{(.*?)\}\s*(\w+)\s*;', text, re.S):
-            body, name = m.group(1), m.group(2)
-            line0 = text.count('\n', 0, m.start(1)) + 1
+        packs, start = [], None
+        for m in re.finditer(r'^#pragma\s+pack\s*\(\s*(push\s*,\s*1|pop)\s*\)', text, re.M):
+            if m.group(1) == 'pop':
+                if start is not None:
+                    packs.append((start, m.start()))
+                start = None
+            else:
+                start = m.end()
+        # typedef struct|union [Tag] { body } Name;
+        for m in re.finditer(r'typedef\s+(struct|union)\s*\w*\s*\{(.*?)\}\s*(\w+)\s*;', text, re.S):
+            body, name = m.group(2), m.group(3)
+            line0 = text.count('\n', 0, m.start(2)) + 1
             self.structs[name] = self._members(body, line0)
+            if m.group(1) == 'union':
+                self.unions.add(name)
+            if any(a <= m.start() < b for a, b in packs):
+                self.packed.add(name)
 
     def eval(self, expr):
         expr = expr.strip()
@@ -97,10 +113,10 @@ class Headers:
         return out
 
     def _decl(self, stmt, comment, line):
-        m = re.match(r'((?:const\s+)?(?:struct\s+)?\w+)\s+(.*)$', stmt)
+        m = re.match(r'((?:const\s+)?(?:(?:struct|union)\s+)?\w+)\s+(.*)$', stmt)
         if not m:
             return []
-        type_ = m.group(1).replace('const ', '').replace('struct ', '')
+        type_ = m.group(1).replace('const ', '').replace('struct ', '').replace('union ', '')
         out = []
         for d in m.group(2).split(','):
             d = d.strip()
@@ -136,15 +152,22 @@ class Headers:
         off = poff = 0
         align = 1
         fields = []
+        union, packed = name in self.unions, name in self.packed
         for m in self.structs[name]:
             s, a, ps = self.type_info(m.type, m.ptr)
+            if packed:
+                s, a = ps, 1
             n = 1
             for d in m.dims:
                 n *= d
-            off = (off + a - 1) // a * a
-            fields.append((m, off, poff, s, ps, n))
-            off += s * n
-            poff += ps * n
+            if union:   # every member at offset 0
+                fields.append((m, 0, 0, s, ps, n))
+                off, poff = max(off, s * n), max(poff, ps * n)
+            else:
+                off = (off + a - 1) // a * a
+                fields.append((m, off, poff, s, ps, n))
+                off += s * n
+                poff += ps * n
             align = max(align, a)
         size = (off + align - 1) // align * align
         lay = {'fields': fields, 'size': size, 'align': align, 'psize': poff}

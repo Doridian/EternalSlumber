@@ -56,14 +56,14 @@ static void zone_sums(int pl, uint64_t *perm, uint64_t *temp)
             unsigned set = c >> 27;
             const SimCell *s = &p->sim[y * 100 + x];
             if (set == 0) {
-                unsigned ox = s->b[0xa], oy = s->b[0xb];
+                unsigned ox = s->part.origin_x, oy = s->part.origin_y;
                 if (ox >= 100 || oy >= 100)
                     continue;
                 set = p->cells[oy * 100 + ox] >> 27;
             }
             if (set == 14 || set == 15) {
-                *perm += sim_cell_u32(s, 2);
-                *temp += sim_cell_u32(s, 6);
+                *perm += s->zone.perm;
+                *temp += s->zone.temp;
             }
         }
 }
@@ -83,7 +83,7 @@ static int live_road_groups(int pl)
     int n = 0;
     for (int i = 0; i < GS_MAP_CELLS; i++)
         if (p->cells[i] >> 27 == 12) {
-            unsigned g = sim_cell_u32(&p->sim[i], 1) >> 16;
+            unsigned g = p->sim[i].road.group;
             if (g != 0 && g < GS_SOUL_GROUPS && g_state.soul_groups[g].count != 0)
                 n++;
         }
