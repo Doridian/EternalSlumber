@@ -63,7 +63,7 @@ typedef struct BuildState {
     uint8_t map_dirty;        /* 0x57e104 */
     /* 0x5bb0f0: map position of each built special structure (set 4,
      * index 0..9), 0xa6 = none. Rebuilt by realm_tile_costs_update(1). */
-    uint8_t special_pos[10][2];
+    CellXY special_pos[10];
     uint8_t road_all_ok;      /* 0x4f31b0 */
     uint8_t road_cont;        /* 0x4f31a8 */
     uint8_t editor_clear;     /* 0x65ede0: editor only, area destroyed before placing */

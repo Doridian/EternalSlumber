@@ -182,7 +182,7 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
         }
     }
     /* trackers on the first groups found (Heaven, then Hell) */
-    Block26 *b = &g_state.block_4f33f8;
+    SoulTrackers *b = &g_state.trackers;
     int t = 0;
     for (int pl = GS_PLANE_HEAVEN; pl >= GS_PLANE_HELL && t < trackers; pl -= 2) {
         world_select_plane(pl);
@@ -198,18 +198,18 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
                 cat++;
             if (cat == 16)
                 continue;
-            Rec26 *r = &b->rec[t++];
+            SoulTracker *r = &b->rec[t++];
             memset(r, 0, sizeof *r);
-            r->unk_00[0] = 2;
-            r->unk_00[1] = (uint8_t)(t & 1);
-            r->unk_10 = (uint8_t)pl;
-            r->unk_17 = g;
-            r->unk_1b = (uint8_t)cat;
-            r->unk_11 = (uint8_t)(cat % 7);
-            r->unk_12 = (uint8_t)(t % 16);
+            r->state = 2;
+            r->tracking = (uint8_t)(t & 1);
+            r->plane = (uint8_t)pl;
+            r->group = g;
+            r->category = (int8_t)cat;
+            r->zone_kind = (uint8_t)(cat % 7);
+            r->belief = (uint8_t)(t % 16);
         }
     }
-    b->unk_66480c = (uint8_t)t;
+    b->n_walking = (uint8_t)t;
     world_select_plane(GS_PLANE_HELL);
     return made;
 }

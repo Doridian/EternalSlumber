@@ -572,14 +572,14 @@ static void test_macro(const char *stem)
     }
     CHECK(click_button(w, MACRO_HELL_KIND + kind));
     CHECK(macro_settings().kinds == 1u << kind);
-    CHECK(macro_cost() == (uint32_t)n * g_state.unk_630430);
+    CHECK(macro_cost() == (uint32_t)n * g_state.soul_rate);
     /* the focus slider: left-drag the knob to x 0x60 */
     drag_local(w, 0xa0, 0x20, 0x60, 0x20);
     CHECK(macro_settings().focus == macro_slider_focus(0x60));
     CHECK(click_button(w, MACRO_LOCK));
     CHECK(macro_settings().lock);
     uint32_t cost = macro_cost();
-    CHECK(cost == (uint32_t)n * (g_state.unk_630430 + 1));
+    CHECK(cost == (uint32_t)n * (g_state.soul_rate + 1));
     png_win(stem, "macro", w);
     /* implement: every such building gets the focus and the lock */
     size_t len0 = 0;
@@ -632,25 +632,25 @@ static void test_soulview(const char *stem)
         return;
     soulview_open();
     CHECK(wm_is_visible(w));
-    Block26 keep = g_state.block_4f33f8;
-    g_state.block_4f33f8.selected = 0;
+    SoulTrackers keep = g_state.trackers;
+    g_state.trackers.selected = 0;
     soultrack_remove(soultrack_rec(0));
     size_t len0 = 0;
     uint8_t *before = save_bytes(&len0);
     select_plane(GS_PLANE_HELL);
     CHECK(soulview_track_cell(x, y));
-    const Rec26 *t = soultrack_rec(0);
-    CHECK(t->unk_00[0] == TRACK_RESIDENT && t->unk_00[1] == 1 && t->unk_10 == GS_PLANE_HELL && t->unk_00[4] == x &&
-          t->unk_00[5] == y && t->unk_08 != 0);
+    const SoulTracker *t = soultrack_rec(0);
+    CHECK(t->state == TRACK_RESIDENT && t->tracking == 1 && t->plane == GS_PLANE_HELL && t->origin_x == x &&
+          t->origin_y == y && t->seed != 0);
     char name[SOULVIEW_NAME_LEN], title[128];
-    soulview_soul_name(t->unk_08, name);
+    soulview_soul_name(t->seed, name);
     snprintf(title, sizeof title, "Soulview - %s  (#1)", name);
     CHECK(strcmp(wm_get_title(w), title) == 0);
     int face = count_px(w, SOULVIEW_PIC_LEFT, SOULVIEW_PIC_RIGHT, SOULVIEW_PIC_TOP, SOULVIEW_PIC_BOTTOM, 0x13, false);
     int status = count_px(w, SOULVIEW_STATUS_LEFT, SOULVIEW_STATUS_RIGHT, SOULVIEW_STATUS_TOP, SOULVIEW_STATUS_BOTTOM,
                           0x1a, true);
-    printf("  soulview: following %s at (%d,%d), belief %u, %s, face %d px, status %d px\n", name, x, y, t->unk_12,
-           t->unk_0c ? "temporary" : "permanent", face, status);
+    printf("  soulview: following %s at (%d,%d), belief %u, %s, face %d px, status %d px\n", name, x, y, t->belief,
+           t->temporary ? "temporary" : "permanent", face, status);
     CHECK(face > 1000 && status > 50);
     png_win(stem, "soul_picture", w);
     /* the story */
@@ -671,13 +671,13 @@ static void test_soulview(const char *stem)
     CHECK(soulview_state().selected == 0);
     /* tracking off and on, centring */
     CHECK(click_button(w, SOULVIEW_TRACK));
-    CHECK(soultrack_rec(0)->unk_00[1] == 0);
+    CHECK(soultrack_rec(0)->tracking == 0);
     CHECK(click_button(w, SOULVIEW_TRACK));
-    CHECK(soultrack_rec(0)->unk_00[1] == 1);
+    CHECK(soultrack_rec(0)->tracking == 1);
     int c0 = g_center_calls;
     CHECK(click_button(w, SOULVIEW_CENTER));
-    CHECK(g_center_calls == c0 + 1 && g_center_plane == GS_PLANE_HELL && g_center_x == t->unk_00[6] &&
-          g_center_y == t->unk_00[7]);
+    CHECK(g_center_calls == c0 + 1 && g_center_plane == GS_PLANE_HELL && g_center_x == t->walker_x &&
+          g_center_y == t->walker_y);
     /* right-click help */
     int h0 = g_help_calls;
     WmWindow *b = ctl_find_by_id(w->children, SOULVIEW_NEXT);
@@ -689,7 +689,7 @@ static void test_soulview(const char *stem)
     soulview_refresh();
     CHECK(same_as(before, len0));
     free(before);
-    g_state.block_4f33f8 = keep;
+    g_state.trackers = keep;
     soulview_refresh();
 }
 

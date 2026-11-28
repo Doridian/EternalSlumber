@@ -169,7 +169,7 @@ the savegame agent is naming these. What's known:
 | `map_objmap_*` | 100x100 u8 each | object map | yes |
 | `sim_cells_hell` 0x5fa670, `sim_cells_heaven` 0x5c6680 | 100x100 x 18 B | sim cells; a union keyed by the cell's tile set, one struct per set in `SimCell` (state.h). Byte 0 is flags of the flood fills (0x10 supplied by a siphon network, 0x20 fill mark); set 0 parts: +0xa/+0xb origin x/y; zones (14/15): +1 kind / happiness nibbles, +2/+6 perm/temp SOULs, +0xa SOUL-years, +0xe lock bit 7, +0xf/+0x10 funding focus, +0x11 departure rate; roads: +1 group mark, +3 soul group (`0x45852f`/`0x458490`), +5/+9 traffic; ports, gates, stations, Limbo: +1/+5 current/previous counts | yes (by set) |
 | `realm_heaven` 0x5b2f70, `realm_hell` 0x630520 | ~0x8130 B each | per-realm statistics; `realm_current` 0x630428 points at one (set by `map_view_select_plane`). Layout below | yes ("~32 KB block" per plane) |
-| `realm_tile_info` 0x5bb0a4 | ptr | per-realm tile-type table: `tile_info_heaven` 0x5c5c20 / `tile_info_hell` 0x5f7480, 0x84 x 0x14 B (`RealmTileInfo` in world.h: cost, base cost, zone kind, weight), built by 0x452581 | no |
+| `realm_tile_info` 0x5bb0a4 | ptr | per-realm tile-type table: `tile_info_heaven` 0x5c5c20 / `tile_info_hell` 0x5f7480, 0x84 x 0x14 B (`RealmTileInfo` in world.h: cost, base cost, jobs, zone kind, vibes), built by 0x452581 | no |
 | 0x65ed74/78/7c/80 | u32 | per-realm constants set by plane select (3/0x15, 0/3, 0/0x21, 0x24/0x2c) | no |
 | `sim_phase` 0x5bb104 | u8 | scheduler phase | yes |
 | 0x630268 | u32 | year (header and body; `== 666` plays a sound) | yes |
@@ -181,11 +181,11 @@ the savegame agent is naming these. What's known:
 | 0x66aee4 | int | version of the file being loaded (`atoi` of the 4 digits) | n/a |
 | `planet_sectors` 0x57e1c0 | 64x32 x 0x2a B | the Planet: per sector u32 population, then bytes (+7..+0xd sin/virtue/belief levels used by the averages, +0x27 kind, +0x28, +0x29 flags) | yes |
 | 0x66c7e4 / 0x66c7e8 | ptr / size | extra planet buffer and the planet tech/event state (0x66c8cc-0x66c8e0, tables at 0x4f4030, 0x5068b8, 0x518d50); read/written by 0x495f7c / 0x495300 | yes |
-| `soul_groups` 0x59cf10 | 8192 x 11 B | SOUL groups {u32 count, u16 sin/virtue mask, u32, u8}; cells refer to them by index; `0x4609c7` adds SOULs to one | yes |
+| `soul_groups` 0x59cf10 | 8192 x 11 B | SOUL groups (`SoulGroup`: u32 count, u16 category mask, i32 next in the chain, u8 age); cells refer to them by index; `0x4609c7` adds SOULs to one | yes |
 | 0x593240, 0x57e060, 0x593260, 0x5fa600, 0x6303d0, 0x5bb210/22c/248 | 7 entries each | the seven sin/virtue pairs: weights (randomised by difficulty in `game_reset_world`), the "relative WEIGHTS" diagram | yes |
-| `map_anim_cells` 0x64e500 | 25 x 9 B | animated map cells (`mapobj_place`, `mapobj_animate_cells`, game/mapobj.h) | yes |
+| `map_anim_cells` 0x64e500 | 25 x 9 B | animated map cells (`AnimCell`; `mapobj_place`, `mapobj_animate_cells`, game/mapobj.h) | yes |
 | `map_objects` 0x64e5f0 | 63 x 0x17 B | map objects (map.md); Bad Things, trains, walkers are these | yes |
-| 0x4f33f8 | 10 records | Soulview's tracked SOULs (type 2 walking, 6/7 finished, plane at +0x10, year at +0x1c); read by 0x47951c | yes |
+| 0x4f33f8 | 10 records | Soulview's tracked SOULs (`SoulTracker`, game/soultrack.h); read by 0x47951c | yes |
 | `graph_history` 0x6399d0 | 2 x record | yearly history for the graphs (copied from realm +0x77e0, +0x79c4, +0x7f3c..+0x7fcc); `graph_history_write` 0x40b1c0 / `_read` 0x40c106 | yes |
 | 0x5b2f61 | u8 | active Bad Things bits (1 Birds, 2 Bats, 4 Blue Heaven, 8 Hell Freezes, 0x10 Heaven Nose, 0x20 Handbasket, 0x40 Dice, 0x80 Disco Inferno; game/badthings.h) | yes |
 | 0x5bb180, 0x63048c | string, index | scripted scenario events ('D'+digit = Bad Thing, 'F' = planet flood, ...) stepped by `scenario_event_step` | yes |
@@ -462,8 +462,8 @@ the original address in a comment to the *owner's* header, never its own copy.
   the shell's `install_hooks`. The shell's No Bad Things item now sets
   `g_state.bad_things`; its checkmark follows the game after a new game or
   a load (with the original's FYI box when a load flips it). Save fields
-  were all in `state.h` already (unk_5b2f61, unk_5bb0b0/unk_593200 loot,
-  unk_57e098.., unk_63050d.., unk_5f4cd0 walkers, realm +0x80f9..+0x80fc).
+  were all in `state.h` already (bad_things_active, handbasket_loot/nose_loot,
+  handbasket_tx.., dice_total.., doom_walkers, realm +0x80f9..+0x80fc).
   Quirks kept: 0x442287's scan jumps to a building's origin; Nose's
   Heaven-side guard tests bit 3 at site 2 and marks site 7; the flocks'
   droppings test CELL_DEFER with x and y swapped; trample paths don't check
@@ -519,7 +519,7 @@ the original address in a comment to the *owner's* header, never its own copy.
   flag) and hooks (`select_plane` both halves of 0x42b102, `help_balloon`
   0x478a14, `center_on_cell` 0x406be8, `menu_command` for the close
   buttons). The summaries are `g_state.summary[]` (field map at the top of
-  graphview.c), the History Graph's series `g_state.rec_5c4eb0[]` (`Rec72`).
+  graphview.c), the History Graph's series `g_state.history[]` (`HistorySeries`).
   Tests: `tests/views_test` (all graphs and layers of each save through the
   mouse path, PNGs), `tools/emu/test_views.py` (record/update against the
   original over 430 years).

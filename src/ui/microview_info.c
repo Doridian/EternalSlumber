@@ -197,7 +197,7 @@ static void guano(Page *p, int x, int y)
 
 static void train_run(Page *p, const char *fmt)
 {
-    snprintf(p->buf, sizeof p->buf, fmt, (int)g_state.unk_5c6678);
+    snprintf(p->buf, sizeof p->buf, fmt, (int)g_state.karma_history_avg);
     line(p, p->buf, false, 0);
 }
 
@@ -266,7 +266,7 @@ static void zone_page(Page *p, int x, int y, unsigned set, unsigned index)
     attacked(p, x, y);
     shaded(p, x, y);
     guano(p, x, y);
-    int w = index < REALM_TILE_TYPES && g_world.tile_info ? g_world.tile_info[index].unk_13 : 0;
+    int w = index < REALM_TILE_TYPES && g_world.tile_info ? g_world.tile_info[index].vibes : 0;
     colors(w < 1 ? RED : WHITE);
     if (hell())
         w = (int8_t)-w;
@@ -481,17 +481,17 @@ void microview_info_draw(int x, int y, unsigned set, unsigned index)
         employing(p, x, y, set);
         uint32_t cap42 = cap * 0x2a;
         uint8_t pct = (uint8_t)(100 - (uint8_t)(cap42 ? sc->limbo.served * 100u / cap42 : 0));
-        const uint8_t (*sp)[2] = g_build.special_pos;
+        const CellXY *sp = g_build.special_pos;
         if (hell()) {
-            if ((g_state.unk_638668 >> 8) & 1) {
-                int d = abs((int8_t)sp[8][1] - 1 - (uint8_t)y) + abs((int8_t)sp[8][0] + 1 - (uint8_t)x);
+            if ((g_state.special_sites >> 8) & 1) {
+                int d = abs((int8_t)sp[8].y - 1 - (uint8_t)y) + abs((int8_t)sp[8].x + 1 - (uint8_t)x);
                 if (d <= 11) {
                     pct >>= 1;
                     line(p, "Under the W.O.U.'s influence!" /* 0x663ef8 */, false, 0); /* W.O.U. */
                 }
             }
-        } else if (g_state.unk_638668 & 8) {
-            int d = abs((int8_t)sp[3][0] + 1 - (uint8_t)x) + abs((int8_t)sp[3][1] - 1 - (uint8_t)y);
+        } else if (g_state.special_sites & 8) {
+            int d = abs((int8_t)sp[3].x + 1 - (uint8_t)x) + abs((int8_t)sp[3].y - 1 - (uint8_t)y);
             if (d <= 11) {
                 pct = (uint8_t)(pct << 1);
                 line(p, "Under the C.C.C.'s influence!" /* 0x663f18 */, false, 0); /* C.C.C. */

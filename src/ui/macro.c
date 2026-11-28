@@ -59,7 +59,7 @@ uint32_t macro_cost(void) { return g_cost; }
 
 static void apply_realm(int plane, unsigned set, unsigned mask, bool commit, int *n)
 {
-    uint32_t rate = g_state.unk_630430;
+    uint32_t rate = g_state.soul_rate;
     views_select_plane(plane);
     for (int x = 0; x < GS_MAP_W; x++)
         for (int y = 0; y < GS_MAP_H; y++) {

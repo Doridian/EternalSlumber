@@ -371,13 +371,13 @@ static void test_graphs(const char *stem)
             /* only the Heaven population curve: Hell, pennies off */
             CHECK(click_button(gv, GV_ID_SERIES + 0));
             CHECK(click_button(gv, GV_ID_SERIES + 2));
-            const Rec72 *r = &g_state.rec_5c4eb0[0];
-            const Rec72 *r3 = &g_state.rec_5c4eb0[3];
-            int32_t lo = (int32_t)r->min <= (int32_t)r3->min ? (int32_t)r->min : (int32_t)r3->min;
-            int32_t hi = (int32_t)r3->max <= (int32_t)r->max ? (int32_t)r->max : (int32_t)r3->max;
+            const HistorySeries *r = &g_state.history[0];
+            const HistorySeries *r3 = &g_state.history[3];
+            int32_t lo = r->min <= r3->min ? r->min : r3->min;
+            int32_t hi = r3->max <= r->max ? r->max : r3->max;
             int bad = 0;
-            for (int i = 1; i < (int8_t)r->count && i < 25; i++) {
-                int y = series_y((int32_t)r->v[i], lo, hi, 0x10, 0xd7);
+            for (int i = 1; i < r->count && i < 25; i++) {
+                int y = series_y(r->v[i], lo, hi, 0x10, 0xd7);
                 if (wpx(gv, 0x2f + 9 * (i - 1), y) != 0xe)
                     bad++;
             }
@@ -402,7 +402,7 @@ static void test_graphs(const char *stem)
             for (int k = 0; k < 7; k++)
                 for (int r = 0; r < 2; r++) {
                     const GraphSummary *s = &g_state.summary[r];
-                    uint8_t z = g_state.unk_593240[k];
+                    uint8_t z = g_state.rank_kind[k];
                     int32_t sum =
                         (int32_t)(s->zones.temp2[z] + s->zones.temp[z] + s->zones.perm2[z] + s->zones.perm[z]);
                     if (mx < (int32_t)s->zones.capacity[z])
@@ -422,7 +422,7 @@ static void test_graphs(const char *stem)
             for (int k = 0; k < 7 && mx > 0; k++)
                 for (int r = 0; r < 2; r++) {
                     const GraphSummary *s = &g_state.summary[r];
-                    uint8_t z = g_state.unk_593240[k];
+                    uint8_t z = g_state.rank_kind[k];
                     int px = (int32_t)(s->zones.temp2[z] + s->zones.temp[z]) / div;
                     if (px + 0x54 > 0x131)
                         px = 0xdd;
@@ -557,27 +557,26 @@ static void test_history_logic(void)
     CHECK(g_state.summary[0].souls.hi == hv->souls.hi && g_state.summary[0].souls.lo == hv->souls.lo);
 
     /* synthetic series: soul rate 100 + year, years 1..60 */
-    memset(g_state.rec_5c4eb0, 0, sizeof g_state.rec_5c4eb0);
+    memset(g_state.history, 0, sizeof g_state.history);
     for (uint32_t y = 0; y <= 60; y++) {
         g_state.year = y;
         graph_history_add(9, (int32_t)(100 + y), 0);
     }
-    const Rec72 *r9 = &g_state.rec_5c4eb0[9], *r10 = &g_state.rec_5c4eb0[10];
-    CHECK((int8_t)r9->count == 25);
-    CHECK((int32_t)r9->v[24] == 160 && (int32_t)r9->v[0] == 136);
-    CHECK((int32_t)r9->min == 136 && (int32_t)r9->max == 160);
+    const HistorySeries *r9 = &g_state.history[9], *r10 = &g_state.history[10];
+    CHECK(r9->count == 25);
+    CHECK(r9->v[24] == 160 && r9->v[0] == 136);
+    CHECK(r9->min == 136 && r9->max == 160);
     /* the 20-year scale's running sample follows the current value; at
      * year 20 it becomes the average of years 1..20 (110), at 40 of 21..40
      * (130), at 60 of 41..60 (150); then 160 is running */
-    printf("  20-year scale: count %d: %d %d %d %d\n", (int8_t)r10->count, (int)r10->v[0], (int)r10->v[1],
-           (int)r10->v[2], (int)r10->v[3]);
-    CHECK((int8_t)r10->count == 4);
-    CHECK((int32_t)r10->v[0] == 110 && (int32_t)r10->v[1] == 130 && (int32_t)r10->v[2] == 150 &&
-          (int32_t)r10->v[3] == 160);
+    printf("  20-year scale: count %d: %d %d %d %d\n", r10->count, (int)r10->v[0], (int)r10->v[1], (int)r10->v[2],
+           (int)r10->v[3]);
+    CHECK(r10->count == 4);
+    CHECK(r10->v[0] == 110 && r10->v[1] == 130 && r10->v[2] == 150 && r10->v[3] == 160);
     /* large values rescale the whole series */
     g_state.year = 61;
     graph_history_add(9, 1000, 2);
-    CHECK(r9->shift == 2 && (int32_t)r9->v[23] == 40 && (int32_t)r9->v[24] == 1000);
+    CHECK(r9->shift == 2 && r9->v[23] == 40 && r9->v[24] == 1000);
 }
 
 static void run_save(const char *path)

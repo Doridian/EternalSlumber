@@ -29,7 +29,7 @@ void badthings_reset(void)
 static int8_t i8(int v) { return (int8_t)v; }
 
 /* the object leaves: its next move takes it to (to, to), off the map */
-static void send_off(MapObjectRec *o, int x, int y, int to)
+static void send_off(MapObject *o, int x, int y, int to)
 {
     o->dx = i8(to - x);
     o->dy = i8(to - y);
@@ -46,7 +46,7 @@ static int wander(int8_t v)
     return rand_range(-1, 0);
 }
 
-static void think_giant(int slot, MapObjectRec *o, const MapObjectRec *b)
+static void think_giant(int slot, MapObject *o, const MapObject *b)
 {
     int8_t x = b->x, y = b->y, dx = b->dx, dy = b->dy;
     unsigned frame = b->frame;
@@ -106,7 +106,7 @@ static void think_giant(int slot, MapObjectRec *o, const MapObjectRec *b)
 
 /* ---- SAMNMAX (set 6, 0x4366ab) ---------------------------------------------------- */
 
-static void stomp4(const MapObjectRec *o)
+static void stomp4(const MapObject *o)
 {
     structure_destroy(o->x, o->y, 3, 4);
     structure_destroy(o->x, i8(o->y - 1), 3, 4);
@@ -115,14 +115,14 @@ static void stomp4(const MapObjectRec *o)
 }
 
 /* the step towards the view's front: (vx > 0 ? 1 : -1, vy > 0 ? 1 : -1) */
-static void face(MapObjectRec *o)
+static void face(MapObject *o)
 {
     o->dx = g_state.view_dir_x < 1 ? -1 : 1;
     o->dy = g_state.view_dir_y < 1 ? -1 : 1;
 }
 
 /* 0x4366ab */
-static void think_set6(MapObjectRec *o, unsigned frame, uint8_t fade)
+static void think_set6(MapObject *o, unsigned frame, uint8_t fade)
 {
     switch (frame) {
     case 0:
@@ -235,14 +235,14 @@ static void think_set6(MapObjectRec *o, unsigned frame, uint8_t fade)
 
 /* ---- Birds of Paradise / Bats out of Hell (sets 0x14 / 0x15) ----------------------- */
 
-static void think_flock(MapObjectRec *o, const MapObjectRec *b)
+static void think_flock(MapObject *o, const MapObject *b)
 {
     int8_t x = b->x, y = b->y;
     unsigned frame = b->frame;
     realm_cur()->flock_activity++;
     if (frame > 7 && frame < 10) {
         /* resting on a special structure */
-        g_state.unk_5b2f5c = 0;
+        g_state.quiet_years = 0;
         if (--o->fade == 0) {
             send_off(o, x, y, 0x7c);
             return;
@@ -250,7 +250,7 @@ static void think_flock(MapObjectRec *o, const MapObjectRec *b)
     }
     if (frame > 7)
         return;
-    g_state.unk_5b2f5c = 0;
+    g_state.quiet_years = 0;
     o->delay = 1, o->delay_reset = 1;
     int site = b->plane == 1 ? 5 : 0;
     if (bt_site(site) && bt_site_dist(site, x, y) < 0xb) {
@@ -343,10 +343,10 @@ static void think_flock(MapObjectRec *o, const MapObjectRec *b)
 typedef struct Thief {
     int set;                /* 0x18 / 0x19 */
     int home, away;         /* the realms it steals from / drops into */
-    uint8_t (*loot)[3];     /* [20] {set, entry, size} */
+    Loot *loot;             /* [20] */
     uint8_t *tx, *ty, *n;   /* target cell, loot count */
     unsigned last_frame;    /* frames below are flying (4 / 8) */
-    uint8_t bit;            /* in g_state.unk_5b2f61 */
+    uint8_t bit;            /* in g_state.bad_things_active */
     unsigned steal_sets[3]; /* what it takes */
     int steal_site, steal_site_d; /* the special structure guarding the home realm */
     uint32_t snd_steal, snd_drop;
@@ -356,10 +356,10 @@ typedef struct Thief {
 static Thief thief(int set)
 {
     if (set == 0x18)
-        return (Thief){0x18, 3, 1, g_state.unk_5bb0b0, &g_state.unk_57e098, &g_state.unk_57e09a,
-                       &g_state.unk_5bb110, 4, 0x20, {0xf, 8, 0xd}, 3, 0xf, 0x1001c, 0x1001d, 1};
-    return (Thief){0x19, 1, 3, g_state.unk_593200, &g_state.unk_638653, &g_state.unk_638654,
-                   &g_state.unk_63050c, 8, 0x10, {0xe, 8, 0xd}, 7, 0xd, 0x10067, 0x10068, -1};
+        return (Thief){0x18, 3, 1, g_state.handbasket_loot, &g_state.handbasket_tx, &g_state.handbasket_ty,
+                       &g_state.handbasket_n, 4, 0x20, {0xf, 8, 0xd}, 3, 0xf, 0x1001c, 0x1001d, 1};
+    return (Thief){0x19, 1, 3, g_state.nose_loot, &g_state.nose_tx, &g_state.nose_ty,
+                   &g_state.nose_n, 8, 0x10, {0xe, 8, 0xd}, 7, 0xd, 0x10067, 0x10068, -1};
 }
 
 /* 0x442a48 / 0x442e96: the next target in realm `plane`: a building to
@@ -371,7 +371,7 @@ static void thief_pick(const Thief *t, int plane)
     uint8_t bx = (uint8_t)rand_range(10, 0x5a);
     uint8_t by = (uint8_t)rand_range(10, 0x5a);
     uint8_t n = *t->n;
-    if (n < 0x14 && (plane != t->away || t->loot[n][0] != 0)) {
+    if (n < 0x14 && (plane != t->away || t->loot[n].set != 0)) {
         int8_t ly_dir = g_state.view_dir_y == -1 ? -1 : 0;
         int xs = g_state.view_dir_x == 1;
         int8_t lx = (int8_t)bx, ly = (int8_t)by;
@@ -393,9 +393,9 @@ static void thief_pick(const Thief *t, int plane)
                         int size;
                         if (!skip && (s != t->steal_sets[0] || !zone_entry_is_empty(e)) &&
                             (size = structure_size(lx, ly) & 0xff) < 4) {
-                            t->loot[n][0] = (uint8_t)s;
-                            t->loot[n][2] = (uint8_t)size;
-                            t->loot[n][1] = (uint8_t)e;
+                            t->loot[n].set = (uint8_t)s;
+                            t->loot[n].size = (int8_t)size;
+                            t->loot[n].entry = (int8_t)e;
                             *t->tx = (uint8_t)(lx - (3 - size) * xs);
                             *t->ty = (uint8_t)(ly - (3 - size) * ly_dir);
                             return;
@@ -404,8 +404,8 @@ static void thief_pick(const Thief *t, int plane)
                 } else {
                     bool skip = false;
                     if (t->set == 0x18) {
-                        if (bt_site(8) && abs(g_build.special_pos[8][1] - 1 - ly) +
-                                                  abs(g_build.special_pos[8][0] + 1 - lx) < 0x10) {
+                        if (bt_site(8) && abs(g_build.special_pos[8].y - 1 - ly) +
+                                                  abs(g_build.special_pos[8].x + 1 - lx) < 0x10) {
                             realm_mark_special_site(8);
                             skip = true;
                         }
@@ -414,7 +414,7 @@ static void thief_pick(const Thief *t, int plane)
                         skip = true;
                     }
                     if (!skip) {
-                        int size = (int8_t)t->loot[n][2];
+                        int size = t->loot[n].size;
                         if (build_area_free(lx, ly, size)) {
                             *t->tx = (uint8_t)(lx - (3 - size) * xs);
                             *t->ty = (uint8_t)(ly - (3 - size) * ly_dir);
@@ -441,7 +441,7 @@ static void thief_pick(const Thief *t, int plane)
 
 /* 0x4432e4 / 0x44363a: heads for the target: steps of 3 (1 for the last
  * two cells) along the longer axis, fade = moves */
-static void thief_aim(const Thief *t, MapObjectRec *o, int8_t x, int8_t y)
+static void thief_aim(const Thief *t, MapObject *o, int8_t x, int8_t y)
 {
     int tx = *t->tx, ty = *t->ty;
     int8_t sx, sy;
@@ -474,14 +474,14 @@ static void thief_aim(const Thief *t, MapObjectRec *o, int8_t x, int8_t y)
     }
 }
 
-static void think_thief(int slot, MapObjectRec *o, const MapObjectRec *b)
+static void think_thief(int slot, MapObject *o, const MapObject *b)
 {
     Thief t = thief(b->set);
     int8_t x = b->x, y = b->y;
     unsigned frame = b->frame;
     int plane = b->plane;
     uint8_t n = *t.n;
-    g_state.unk_5b2f5c = 0;
+    g_state.quiet_years = 0;
     if (frame < t.last_frame) {
         if (b->fade == 0) {
             if (*t.ty == 0) {
@@ -494,7 +494,7 @@ static void think_thief(int slot, MapObjectRec *o, const MapObjectRec *b)
                     goto tail;
                 }
                 int8_t ly_dir = g_state.view_dir_y == -1 ? -1 : 0;
-                uint8_t size = t.loot[n][2];
+                uint8_t size = t.loot[n].size;
                 uint8_t ox = (uint8_t)((3 - size) * (g_state.view_dir_x == 1) + x);
                 uint8_t oy = (uint8_t)((3 - size) * ly_dir + y);
                 if (plane == t.home) {
@@ -504,9 +504,9 @@ static void think_thief(int slot, MapObjectRec *o, const MapObjectRec *b)
                         thief_aim(&t, o, x, y);
                         goto tail;
                     }
-                    if (bt_set(ox, oy) == t.loot[n][0] && (int8_t)size == (int8_t)structure_size(ox, oy)) {
+                    if (bt_set(ox, oy) == t.loot[n].set && (int8_t)size == (int8_t)structure_size(ox, oy)) {
                         bt_sound(t.snd_steal, 2);
-                        t.loot[n][1] = (uint8_t)bt_index(ox, oy);
+                        t.loot[n].entry = (int8_t)bt_index(ox, oy);
                         structure_destroy(ox, oy, 0, 0);
                         o->dx = 0, o->dy = 0;
                         o->first_frame = (uint8_t)(size + t.last_frame - 1);
@@ -518,8 +518,8 @@ static void think_thief(int slot, MapObjectRec *o, const MapObjectRec *b)
                 } else {
                     bool site;
                     if (t.set == 0x18)
-                        site = bt_site(8) && abs(g_build.special_pos[8][1] - 1 - y) +
-                                                     abs(g_build.special_pos[8][0] + 1 - x) < 0xf;
+                        site = bt_site(8) && abs(g_build.special_pos[8].y - 1 - y) +
+                                                     abs(g_build.special_pos[8].x + 1 - x) < 0xf;
                     else
                         site = bt_site(2) && bt_site_dist(2, x, y) < 0xd;
                     if (site) {
@@ -533,8 +533,8 @@ static void think_thief(int slot, MapObjectRec *o, const MapObjectRec *b)
                         thief_aim(&t, o, x, y);
                     } else {
                         bt_sound(t.snd_drop, 2);
-                        unsigned s = t.loot[n][0];
-                        int e = (int8_t)t.loot[n][1];
+                        unsigned s = t.loot[n].set;
+                        int e = t.loot[n].entry;
                         switch (s) {
                         case 7:
                         case 8:
@@ -578,7 +578,7 @@ static void think_thief(int slot, MapObjectRec *o, const MapObjectRec *b)
                     o->fade = 0;
                     o->plane = (uint8_t)t.away;
                     *t.ty = 0, *t.tx = 0, *t.n = 0;
-                } else if (g_state.unk_5b2f61 & t.bit) {
+                } else if (g_state.bad_things_active & t.bit) {
                     bt_music_fade(0xb4);
                     if (t.set == 0x18)
                         bt_message("Good news!" /* 0x65f0f4 */,
@@ -587,7 +587,7 @@ static void think_thief(int slot, MapObjectRec *o, const MapObjectRec *b)
                     else
                         bt_message("Gesundheit!" /* 0x65f09c */, "The Heaven Nose has run away!" /* 0x65f07c */,
                                    "&Boogers!\0" /* 0x65f070 */);
-                    g_state.unk_5b2f61 &= (uint8_t)~t.bit;
+                    g_state.bad_things_active &= (uint8_t)~t.bit;
                 }
             }
             o->first_frame = (uint8_t)((frame & 1) == 0 ? frame + 1 : frame - 1);
@@ -642,35 +642,35 @@ static void dice_throw(int8_t x, int8_t y)
     d = rand_range(1, c / 2);
     if ((int8_t)mapobj_spawn(i8(x + 3), i8(y + 2), 0x1a, 1, d, c, 1, 2, 3, 0xf, 0xffffffffu, 0x1e, 1) > -1)
         g_state.object_count++;
-    g_state.unk_5931c1 = 0;
-    if (g_state.unk_63026c == 0xff)
-        g_state.unk_63026c = 0;
+    g_state.dice_total = 0;
+    if (g_state.dice_point == 0xff)
+        g_state.dice_point = 0;
 }
 
-static void dice_end(MapObjectRec *croupier, const char *t, const char *s, const char *bn)
+static void dice_end(MapObject *croupier, const char *t, const char *s, const char *bn)
 {
     croupier->delay = 1, croupier->delay_reset = 1;
     send_off(croupier, croupier->x, croupier->y, 0x78);
     bt_music_fade(0xb4);
     bt_message(t, s, bn);
     g_state.object_count--;
-    g_state.unk_5b2f61 &= 0xbf;
+    g_state.bad_things_active &= 0xbf;
 }
 
-static MapObjectRec *croupier(void)
+static MapObject *croupier(void)
 {
-    static MapObjectRec none;
-    return g_state.unk_63050d < GS_MAP_OBJECTS ? &g_state.objects[g_state.unk_63050d] : &none;
+    static MapObject none;
+    return g_state.croupier_slot < GS_MAP_OBJECTS ? &g_state.objects[g_state.croupier_slot] : &none;
 }
 
-static void think_dice(MapObjectRec *o, const MapObjectRec *b)
+static void think_dice(MapObject *o, const MapObject *b)
 {
     int8_t x = b->x, y = b->y, dx = b->dx, dy = b->dy;
     unsigned frame = b->frame;
     if (frame < 6) {
         /* a die rolling */
         bt_sound(0x10020, 2);
-        g_state.unk_5b2f5c = 0;
+        g_state.quiet_years = 0;
         if (bt_site(4) && bt_site_dist(4, x, y) < 0xf) {
             bt_sound(0x10005, 1);
             o->dx = i8(-dx), o->dy = i8(-dy);
@@ -696,77 +696,77 @@ static void think_dice(MapObjectRec *o, const MapObjectRec *b)
     }
     if (frame > 5 && frame < 0xc) {
         /* a die showing frame - 5 */
-        g_state.unk_5b2f5c = 0;
-        if ((int8_t)g_state.unk_59324c > 1) {
-            g_state.unk_59324c = 0xff;
+        g_state.quiet_years = 0;
+        if (g_state.dice_state > 1) {
+            g_state.dice_state = -1;
             o->delay = 1, o->delay_reset = 1;
             send_off(o, x, y, 0x7c);
             o->fade = 0;
             g_state.object_count--;
             return;
         }
-        if (g_state.unk_59324c == 0xff && o->fade != 0) {
+        if (g_state.dice_state == -1 && o->fade != 0) {
             /* both dice are down: the croupier calls the throw */
             o->fade = 0;
             o->delay = 1, o->delay_reset = 1;
             send_off(o, x, y, 0x7c);
             g_state.object_count--;
-            uint8_t total = g_state.unk_5931c1;
+            uint8_t total = g_state.dice_total;
             if (total == 2 || total == 0xc) {
-                g_state.unk_59324c = 0;
-                g_state.unk_63026c = 0xff;
+                g_state.dice_state = 0;
+                g_state.dice_point = 0xff;
                 dice_end(croupier(), "Baby needs a new pair of shoes..." /* 0x65eff4 */,
                          "The Paradise Pair of Dice have crapped out!" /* 0x65efc8 */, "&Whew!\0" /* 0x65efc0 */);
-                g_state.unk_63050d = 0;
+                g_state.croupier_slot = 0;
                 return;
             }
             bool natural = total == 3 || total == 7 || total == 0xb;
-            if (g_state.unk_63026c == 0) {
+            if (g_state.dice_point == 0) {
                 if (!natural)
-                    g_state.unk_63026c = total;
-                g_state.unk_59324c = 0;
-                MapObjectRec *c = croupier();
+                    g_state.dice_point = total;
+                g_state.dice_state = 0;
+                MapObject *c = croupier();
                 c->first_frame = 0xc;
                 c->delay = 1, c->delay_reset = 1;
                 bt_dice_start();
                 return;
             }
             if (!natural) {
-                if ((int)total == (int8_t)g_state.unk_63026c)
-                    g_state.unk_63026c = 0xff;
-                g_state.unk_59324c = 0;
-                MapObjectRec *c = croupier();
+                if ((int)total == (int8_t)g_state.dice_point)
+                    g_state.dice_point = 0xff;
+                g_state.dice_state = 0;
+                MapObject *c = croupier();
                 c->delay = 1, c->delay_reset = 1;
                 c->first_frame = 0xc;
                 bt_dice_start();
                 return;
             }
-            g_state.unk_63026c = 0xff;
-            g_state.unk_59324c = 0;
-            MapObjectRec *c = croupier();
+            g_state.dice_point = 0xff;
+            g_state.dice_state = 0;
+            MapObject *c = croupier();
             c->delay = 1, c->delay_reset = 1;
             send_off(c, c->x, c->y, 0x78);
-            g_state.unk_63050d = 0;
+            g_state.croupier_slot = 0;
             bt_music_fade(0xb4);
             bt_message("Baby needs a new pair of shoes..." /* 0x65f04c */,
                        "The Paradise Pair of Dice have crapped out!" /* 0x65f020 */, "&Whew!\0" /* 0x65f018 */);
             g_state.object_count--;
-            g_state.unk_5b2f61 &= 0xbf;
+            g_state.bad_things_active &= 0xbf;
             return;
         }
-        if ((int8_t)g_state.unk_59324c >= 0) {
+        if (g_state.dice_state >= 0) {
             o->delay = 0x18, o->delay_reset = 0x18;
             o->dx = 0, o->dy = 0;
             if (o->fade == 0) {
                 o->fade = 1;
-                g_state.unk_5931c1 = (uint8_t)(frame + g_state.unk_5931c1 - 5);
-                g_state.unk_59324c++;
+                g_state.dice_total = (uint8_t)(frame + g_state.dice_total - 5);
+                g_state.dice_state++;
             }
         }
     }
     if (frame > 0xb && frame < 0xe) {
         /* the croupier */
-        g_state.unk_5b2f5c = 0;
+        g_state.quiet_years = 0;
         if (b->fade == 0) {
             if (o->dx == 0) {
                 if ((int8_t)mapobj_free_count() < 3) {
@@ -787,21 +787,21 @@ static void think_dice(MapObjectRec *o, const MapObjectRec *b)
         }
     }
     if (frame > 0xd && frame < 0xf) {
-        g_state.unk_5b2f5c = 0;
+        g_state.quiet_years = 0;
         o->delay = 0x18, o->delay_reset = 0x18;
     }
 }
 
 /* ---- Disco Inferno (set 0x1b) ----------------------------------------------------- */
 
-static void think_disco(MapObjectRec *o, const MapObjectRec *b)
+static void think_disco(MapObject *o, const MapObject *b)
 {
     int8_t x = b->x, y = b->y;
     unsigned frame = b->frame;
-    g_state.unk_5b2f5c = 0;
+    g_state.quiet_years = 0;
     if (frame >= 4) {
         /* the mirror ball on plane 2 */
-        if (!(g_state.unk_5b2f61 & 0x80)) {
+        if (!(g_state.bad_things_active & 0x80)) {
             if (frame == 4)
                 send_off(o, x, y, 0x7c);
             else
@@ -864,7 +864,7 @@ static void think_disco(MapObjectRec *o, const MapObjectRec *b)
         x = i8(o->dx + x);
         y = i8(o->dy + y);
         if (x > 0x5f || x < 0 || y > 99 || y < 4) {
-            g_state.unk_630484--;
+            g_state.disco_dancers--;
             send_off(o, x, y, 0x7c);
             g_state.object_count--;
             bt_disco_end();
@@ -875,19 +875,19 @@ static void think_disco(MapObjectRec *o, const MapObjectRec *b)
         for (int8_t i = 0; i < 4; i++)
             for (int8_t j = 3; j > -1; j--)
                 if (i + x < 99 && y - j > -1 &&
-                    abs(g_build.special_pos[6][1] - 1 - (y - j)) + abs(g_build.special_pos[6][0] + 1 - (i + x)) > 0xb)
+                    abs(g_build.special_pos[6].y - 1 - (y - j)) + abs(g_build.special_pos[6].x + 1 - (i + x)) > 0xb)
                     structure_destroy(i + x, y - j, 3, 4);
     }
 }
 
 /* ---- Dispatch --------------------------------------------------------------------- */
 
-void badthings_object_think(int slot, const MapObjectRec *before)
+void badthings_object_think(int slot, const MapObject *before)
 {
     slot &= 0xff;
     if (slot >= GS_MAP_OBJECTS)
         return;
-    MapObjectRec *o = &g_state.objects[slot];
+    MapObject *o = &g_state.objects[slot];
     switch (before->set) {
     case 3:
         think_giant(slot, o, before);

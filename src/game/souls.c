@@ -53,7 +53,7 @@ static uint8_t flow_x, flow_y;
 static uint32_t flow_done WRITE_ONLY = 1; /* 0x65fe3c */
 
 static SoulGroup *grp(unsigned g) { return &g_state.soul_groups[g & (GS_SOUL_GROUPS - 1)]; }
-static int32_t grp_next(unsigned g) { return (int32_t)grp(g)->next; }
+static int32_t grp_next(unsigned g) { return grp(g)->next; }
 
 static uint32_t umin(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
@@ -337,7 +337,7 @@ static uint32_t siphon_store_(unsigned g, uint32_t n)
 
 /* 0x458cf1: n of the walking group's SOULs (at road cell (x, y)) found
  * nowhere to go. Siphons take what they can; the rest are lost
- * (lost_by_cat[cat], lost, unk_626598 -> lost_souls). */
+ * (lost_by_cat[cat], lost, lost_souls_next -> lost_souls). */
 static void souls_lose(int x, int y, unsigned g, uint32_t n)
 {
     PlaneStats *r = realm_cur();
@@ -408,11 +408,11 @@ static void souls_lose(int x, int y, unsigned g, uint32_t n)
             walk_best_cat = 8;
         if (part) {
             r->lost += sum;
-            g_state.unk_626598 += sum;
+            g_state.lost_souls_next += sum;
             walk_total -= sum;
         } else {
             r->lost += walk_total;
-            g_state.unk_626598 += walk_total;
+            g_state.lost_souls_next += walk_total;
             walk_total = 0;
         }
     }
@@ -444,7 +444,7 @@ static void group_age(int32_t g)
         SoulGroup *s = grp((unsigned)g);
         if (s->age < 0xfe)
             s->age++;
-        g = (int32_t)s->next;
+        g = s->next;
     } while (g > 0);
 }
 
@@ -460,7 +460,7 @@ static void group_free(int x, int y, unsigned g)
         return;
     int64_t n;
     do {
-        n = (int32_t)grp(g)->next;
+        n = grp(g)->next;
         if (n < 0)
             n = -n;
         grp(g)->next = 0;
@@ -545,7 +545,7 @@ static void group_unpack(unsigned g)
  * other is chained to it and its SOULs join the walk. */
 static void group_merge(unsigned g, unsigned other)
 {
-    if ((int8_t)g_state.unk_63041c < 0 && grp(other)->mask == grp(g)->mask &&
+    if (g_state.portal_x < 0 && grp(other)->mask == grp(g)->mask &&
         grp(other)->count < (uint32_t)(-(int32_t)grp(g)->count) - 1u && !group_is_newest(other)) {
         unsigned last = g;
         int32_t n = grp_next(g);
@@ -553,8 +553,8 @@ static void group_merge(unsigned g, unsigned other)
             last = (unsigned)n;
             n = grp_next((unsigned)n);
         }
-        grp(last)->next = (uint32_t)other;
-        grp(other)->next = (uint32_t)n;
+        grp(last)->next = (int32_t)other;
+        grp(other)->next = n;
         group_unpack(other);
     }
 }
@@ -586,7 +586,7 @@ static void zone_add_years(int x, int y, int32_t g, uint32_t added, uint32_t tot
     do {
         SoulGroup *s = grp((unsigned)g);
         sum += (uint32_t)s->age * mul_div_clamp(s->count, total, added);
-        g = (int32_t)s->next;
+        g = s->next;
     } while (g > 0);
     sc_w(x, y)->zone.soul_years += sum;
 }
@@ -1106,8 +1106,8 @@ static int road_look_around(uint8_t x, uint8_t y, unsigned g)
                         if (g_state.unk_5bb10c < free_) {
                             g_state.unk_5bb10c = free_;
                             g_state.unk_626594 = g_state.unk_57e1ac;
-                            g_state.unk_63041c = (uint8_t)ox;
-                            g_state.unk_630424 = (uint8_t)oy;
+                            g_state.portal_x = (int8_t)ox;
+                            g_state.portal_y = (int8_t)oy;
                         }
                         if (cap != sc(ox, oy)->port.souls)
                             res = 0xffff;
@@ -1272,8 +1272,8 @@ static unsigned gate_walk(uint8_t x, uint8_t y, unsigned g, unsigned mark)
 static int road_walk(uint8_t x, uint8_t y, unsigned g, int8_t dir, unsigned mark)
 {
     if (dir == -1) {
-        g_state.unk_63041c = 0xff;
-        g_state.unk_630424 = 0xff;
+        g_state.portal_x = -1;
+        g_state.portal_y = -1;
         g_state.unk_626594 = 0xffffffffu;
         g_state.unk_57e1ac = 0;
         g_state.unk_5bb10c = 0;
@@ -1292,8 +1292,8 @@ static int road_walk(uint8_t x, uint8_t y, unsigned g, int8_t dir, unsigned mark
     int8_t c = (int8_t)(g_state.view_dir_x * g_state.view_dir_y);
     int8_t dx = 0, dy = 0;
     if (dir >= 0) {
-        dx = (int8_t)g_state.unk_5f25b0[dir & 3][0];
-        dy = (int8_t)g_state.unk_5f25b0[dir & 3][1];
+        dx = g_state.walk_dirs[dir & 3].dx;
+        dy = g_state.walk_dirs[dir & 3].dy;
     }
     uint8_t cx = x, cy = y;
     int steps = 1;
@@ -1380,8 +1380,8 @@ static int road_walk(uint8_t x, uint8_t y, unsigned g, int8_t dir, unsigned mark
     unsigned found = 0;
     int8_t i = 0;
     do {
-        int8_t nx = (int8_t)(g_state.unk_5f25b0[i][0] + x);
-        int8_t ny = (int8_t)(g_state.unk_5f25b0[i][1] + y);
+        int8_t nx = (int8_t)(g_state.walk_dirs[i].dx + x);
+        int8_t ny = (int8_t)(g_state.walk_dirs[i].dy + y);
         if (nx >= 0 && nx < 100 && ny >= 0 && ny < 100 && !mc_shade(nx, ny)) {
             unsigned s = mc_set(nx, ny);
             if (s == 0) {
@@ -1406,17 +1406,16 @@ static int road_walk(uint8_t x, uint8_t y, unsigned g, int8_t dir, unsigned mark
     return 1;
 }
 
-/* 0x45dcfb: shuffles the four walk directions (unk_5f25b0[4][3], saved). */
+/* 0x45dcfb: shuffles the four walk directions (g_state.walk_dirs, saved). */
 static void dirs_shuffle(void)
 {
     for (int i = 0; i < 4; i++) {
         if (rand_range(0, 9) != 0) {
             int j = (int8_t)rand_range(0, 3);
             if (j != i) {
-                uint8_t t[3];
-                memcpy(t, g_state.unk_5f25b0[i], 3);
-                memcpy(g_state.unk_5f25b0[i], g_state.unk_5f25b0[j & 3], 3);
-                memcpy(g_state.unk_5f25b0[j & 3], t, 3);
+                MapDir t = g_state.walk_dirs[i];
+                g_state.walk_dirs[i] = g_state.walk_dirs[j & 3];
+                g_state.walk_dirs[j & 3] = t;
             }
         }
     }
@@ -1430,7 +1429,7 @@ static CellXY set9_entry(const PlaneStats *r, unsigned i)
 }
 
 /* 0x45afde: the walk ended with SOULs left but saw a set-9 building
- * (unk_63041c/unk_630424, the one with the most room): the group rides to
+ * (portal_x/portal_y, the one with the most room): the group rides to
  * another set-9 building (random start in the realm's list set9[]) with a
  * road within 3 cells, filling the visited ones' load (+1) on the way.
  * Returns 0 and the road cell to continue from, or -1 when there is none
@@ -1522,7 +1521,7 @@ static void group_walk(uint8_t x, uint8_t y, unsigned g)
     int state = 0;
     do {
         if (road_walk(x, y, g, -1, g) == 0) {
-            if ((int8_t)g_state.unk_63041c < 0) {
+            if (g_state.portal_x < 0) {
                 state = 1;
             } else {
                 SoulGroup *s = grp(g);
@@ -1531,11 +1530,10 @@ static void group_walk(uint8_t x, uint8_t y, unsigned g)
                 else
                     s->age = (uint8_t)(s->age + g_state.unk_626594);
                 int nx, ny;
-                if (take_portal((int8_t)g_state.unk_63041c, (int8_t)g_state.unk_630424, g, (int8_t)x, (int8_t)y, &nx,
-                                &ny) < 0) {
+                if (take_portal(g_state.portal_x, g_state.portal_y, g, (int8_t)x, (int8_t)y, &nx, &ny) < 0) {
                     state = 1;
-                    x = g_state.unk_63041c;
-                    y = g_state.unk_630424;
+                    x = (uint8_t)g_state.portal_x;
+                    y = (uint8_t)g_state.portal_y;
                 } else {
                     x = (uint8_t)nx;
                     y = (uint8_t)ny;
@@ -1616,7 +1614,7 @@ bool souls_flow(unsigned max_groups)
             r->lost_by_cat[c] = 0;
         if (!souls_in_hell()) {
             if (souls_to_heaven != 0) {
-                souls_gate_spawn(souls_to_heaven, g_state.unk_593240[6], -1);
+                souls_gate_spawn(souls_to_heaven, g_state.rank_kind[6], -1);
                 souls_to_heaven = 0;
             }
         } else if (souls_to_hell != 0) {

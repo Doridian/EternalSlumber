@@ -10,7 +10,7 @@
  *     graph_history_record() at the end of the year. Every graph except the
  *     History Graph reads only these. (Their ALSV block, 0x40c106 /
  *     0x40b1c0, is in game/savegame.c.)
- *   - g_state.rec_5c4eb0[30] (Rec72): the History Graph's ten time series
+ *   - g_state.history[30] (HistorySeries): the History Graph's ten time series
  *     at three time scales, appended by graph_history_update().
  *
  * sim_update (0x44876b, WP1) calls, at the end of phase 80:

@@ -67,7 +67,7 @@ GfxRect map_view_redraw_object(GfxSurface *dst, MapView *v, MapPlanes *p, const 
                 s = 1, e = 1;
             entry_box(s, e, &h0, &a0, NULL);
         }
-        const MapObject *o = v->objects && obj < MAP_OBJECTS ? &v->objects[obj] : NULL;
+        const MapObject *o = v->objects && obj < GS_MAP_OBJECTS ? &v->objects[obj] : NULL;
         int oh, oa;
         if (!o || !entry_box(o->set, o->frame + 1, &oh, &oa, NULL))
             return none;

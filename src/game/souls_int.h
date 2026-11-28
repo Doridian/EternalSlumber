@@ -72,14 +72,14 @@ void souls_flow_reset(void);             /* souls.c */
 /* zones.c */
 unsigned souls_area_search(int x, int y, unsigned size, unsigned radius, int *ox, int *oy);
 
-/* The order of the seven sins/virtues: unk_593240[rank] (0x593240), with
+/* The order of the seven sins/virtues: rank_kind[rank] (0x593240), with
  * 0x593247 (a separate saved byte) as rank 7. */
 static inline uint8_t souls_rank_kind(int rank)
 {
     if (rank >= 0 && rank < 7)
-        return g_state.unk_593240[rank];
+        return g_state.rank_kind[rank];
     if (rank == 7)
-        return g_state.unk_593247;
+        return g_state.red_years;
     return 0; /* 0x59323f: unsaved, never reached with a consistent order */
 }
 

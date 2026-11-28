@@ -313,7 +313,7 @@ void map_view_draw(GfxSurface *dst, MapView *v, const GfxRect *bounds)
                 int mx, my;
                 map_view_from_logical(v, i, j, &mx, &my);
                 unsigned id = v->objmap ? v->objmap[(ptrdiff_t)W * my + mx] >> 2 : 0;
-                const MapObject *o = v->objects && id < MAP_OBJECTS ? &v->objects[id] : NULL;
+                const MapObject *o = v->objects && id < GS_MAP_OBJECTS ? &v->objects[id] : NULL;
                 if (o && o->set != r.set)
                     deferred = false;
                 if (!o || o->plane == 0 || id == 0) {

@@ -206,7 +206,7 @@ static bool run_years(int years, bool verbose)
             sim_update(1);
             g_clock += 1;
             calls++;
-            uint32_t rate = g_state.unk_630430;
+            uint32_t rate = g_state.soul_rate;
             if (g_state.sim_phase == 70 && (rate < 0xd || rate > 0xa00)) {
                 CHECK(false, "soul rate %" PRIu32 " out of range", rate);
                 return false;
@@ -224,9 +224,9 @@ static bool run_years(int years, bool verbose)
         if (verbose)
             printf("  year %" PRIu32 ": %d calls, pennies %" PRId64 ", soul rate %" PRIu32 ".%02" PRIu32
                    ", SOULs %" PRIu32 " + %" PRIu32 ", score %" PRIu32 "\n",
-                   g_state.year, calls, bignum_value(g_state.pennies), g_state.unk_630430 >> 8,
-                   (g_state.unk_630430 & 0xff) * 100 / 256, world_realm(GS_PLANE_HEAVEN)->population,
-                   world_realm(GS_PLANE_HELL)->population, g_state.unk_57e09c);
+                   g_state.year, calls, bignum_value(g_state.pennies), g_state.soul_rate >> 8,
+                   (g_state.soul_rate & 0xff) * 100 / 256, world_realm(GS_PLANE_HEAVEN)->population,
+                   world_realm(GS_PLANE_HELL)->population, g_state.score);
     }
     return true;
 }

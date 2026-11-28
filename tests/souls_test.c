@@ -93,7 +93,7 @@ static int live_road_groups(int pl)
 typedef struct Snap {
     uint32_t pop[4];
     uint64_t perm[4], temp[4];
-    uint32_t gperm, gtemp; /* unk_5bb114 / unk_57e1b4 */
+    uint32_t gperm, gtemp; /* souls_perm / souls_temp */
     uint64_t groups;
 } Snap;
 
@@ -103,8 +103,8 @@ static void snap(Snap *s)
         s->pop[pl] = g_state.plane[pl].stats.population;
         zone_sums(pl, &s->perm[pl], &s->temp[pl]);
     }
-    s->gperm = g_state.unk_5bb114;
-    s->gtemp = g_state.unk_57e1b4;
+    s->gperm = g_state.souls_perm;
+    s->gtemp = g_state.souls_temp;
     s->groups = group_total();
 }
 
@@ -186,7 +186,7 @@ static void phase_flow(int pl, unsigned budget)
     Snap a, b;
     snap(&a);
     SoulsStats s0 = souls_stats;
-    uint32_t lost0 = g_state.unk_626598;
+    uint32_t lost0 = g_state.lost_souls_next;
     int calls = 1;
     while (!souls_flow(budget))
         calls++;
@@ -207,7 +207,7 @@ static void phase_flow(int pl, unsigned budget)
            "), training %" PRIu64 ", Gates %" PRIu64 ", stations %" PRIu64 ", Omnibolges %" PRIu64 ", siphons %" PRIu64
            ", lost %" PRIu64 " (lost_souls %+" PRId32 "), left %" PRIu64 "\n",
            realm_name(pl), calls, in, D(walk_zones), D(to_zones), D(walk_training), D(walk_gates), D(walk_stations),
-           D(walk_omnibolges), D(walk_siphons), D(walk_lost), (int32_t)(g_state.unk_626598 - lost0), D(walk_left));
+           D(walk_omnibolges), D(walk_siphons), D(walk_lost), (int32_t)(g_state.lost_souls_next - lost0), D(walk_left));
 #undef D
 }
 

@@ -86,8 +86,8 @@ static SimCell *sc(int x, int y)
 static bool in_map(int x, int y) { return x >= 0 && y >= 0 && x < 100 && y < 100; }
 static int i8(int v) { return (int8_t)v; }
 
-static int dir_dx(int d) { return (int8_t)g_state.karma_dirs[d & 3][0]; }
-static int dir_dy(int d) { return (int8_t)g_state.karma_dirs[d & 3][1]; }
+static int dir_dx(int d) { return g_state.karma_dirs[d & 3].dx; }
+static int dir_dy(int d) { return g_state.karma_dirs[d & 3].dy; }
 
 static void sel(int plane) { world_select_plane(plane); }
 
@@ -723,7 +723,7 @@ static uint8_t car_frame_at(int px, int py, int x, int y, unsigned kind, unsigne
 
 /* 0x433f2d: a trip of n cells (1..500) goes into the history; `push`
  * starts a new entry (the train reached an anchor), else it adds to the
- * last one. unk_5c6678 is the average of the non-zero entries. */
+ * last one. karma_history_avg is the average of the non-zero entries. */
 static void karma_history_add(unsigned n, bool push)
 {
     uint16_t *h = g_state.karma_history;
@@ -746,13 +746,13 @@ static void karma_history_add(unsigned n, bool push)
         n = (uint16_t)(n + h[15]);
     h[15] = (uint16_t)n;
     if ((uint8_t)(cnt + 1) != 0)
-        g_state.unk_5c6678 = (uint16_t)((sum + h[15]) / (uint8_t)(cnt + 1));
+        g_state.karma_history_avg = (uint16_t)((sum + h[15]) / (uint8_t)(cnt + 1));
 }
 
 /* 0x43404a */
 void karma_car_step(int px, int py, int x, int y, int slot, int frame)
 {
-    MapObjectRec *o = &g_state.objects[slot & 0xff];
+    MapObject *o = &g_state.objects[slot & 0xff];
     px = i8(px), py = i8(py), x = i8(x), y = i8(y);
     frame &= 0xff;
     unsigned kind = frame < 0x13 ? 0 : frame < 0x1f ? 1 : 2;
@@ -883,13 +883,9 @@ void karma_clear(void)
             continue;
         int j = (int8_t)rand_range(0, 3);
         if (j != i) {
-            uint8_t t[3];
-            for (int k = 0; k < 3; k++)
-                t[k] = g_state.karma_dirs[i][k];
-            for (int k = 0; k < 3; k++)
-                g_state.karma_dirs[i][k] = g_state.karma_dirs[j & 3][k];
-            for (int k = 0; k < 3; k++)
-                g_state.karma_dirs[j & 3][k] = t[k];
+            MapDir t = g_state.karma_dirs[i];
+            g_state.karma_dirs[i] = g_state.karma_dirs[j & 3];
+            g_state.karma_dirs[j & 3] = t;
         }
     }
 }
@@ -1025,7 +1021,7 @@ void karma_trains_tick(void)
  * last time, 4 turning, 5 turn left, 6 sinking/leaving, 7 launching. */
 void karma_boat_step(int slot)
 {
-    MapObjectRec *o = &g_state.objects[slot & 0xff];
+    MapObject *o = &g_state.objects[slot & 0xff];
     int x = o->x, y = o->y;
     int d = i8(o->frame - g_world.objframe_base);
     uint8_t f = o->fade, ctr = f & 7, left = f & 0x20;

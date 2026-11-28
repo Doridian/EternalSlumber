@@ -368,11 +368,11 @@ int main(int argc, char **argv)
         CHECK((advisor_issue(i, false) != ADV_NONE) == (l[strlen(l) - 1] == 0x14));
     }
     /* the money issue is shared by both realms: in debt -> Pennies */
-    uint8_t debt = g_state.unk_593247;
-    g_state.unk_593247 = 3;
+    int8_t debt = g_state.red_years;
+    g_state.red_years = 3;
     advisor_update();
     CHECK(advisor_issue(0, false) == 15 && advisor_issue(0, true) == 15);
-    g_state.unk_593247 = debt;
+    g_state.red_years = debt;
     advisor_update();
 
     /* Helpers on */

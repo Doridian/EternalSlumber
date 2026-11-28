@@ -52,10 +52,14 @@ extern GameState g_state;
 typedef struct RealmTileInfo {
     uint32_t cost;      /* +0x00: reset to base_cost */
     uint32_t base_cost; /* +0x04 */
-    uint32_t unk_08;    /* +0x08: zones (i % 13 * 5 + 5) * 25, specials (i - 0x5b) * 250 + 250 */
-    uint8_t unk_0c[6];  /* +0x0c */
+    /* +0x08: jobs (structure_upkeep, economy.c): zones (i % 13 * 5 + 5) * 25, specials
+     * (i - 0x5b) * 250 + 250 */
+    uint32_t jobs;
+    uint8_t unk_0c[6];  /* +0x0c..+0x11: never read or written by ALIFE.EXE */
     uint8_t zone_kind;  /* +0x12: i / 13 for zones (sin/virtue 0..6), 7 for specials */
-    int8_t unk_13;      /* +0x13: per-type signed weight (negated in Hell for zones) */
+    /* +0x13: the vibes the building puts out around it (realm_influence;
+     * microview "Putting out ... vibes"), negated in Hell for zones */
+    int8_t vibes;
 } RealmTileInfo;
 
 typedef struct World {

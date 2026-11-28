@@ -163,7 +163,7 @@ SHIM_API int shim_planet_raw(const char *name, uint8_t *buf, int write)
 #define F(n, p, e, c)                                                                                                  \
     if (!strcmp(name, n))                                                                                              \
     return xfer(p, e, c, e, buf, write)
-    F("grid", ps->grid, 4, 64 * 32 * 2);
+    F("migration", ps->migration, 4, 64 * 32 * 2);
     F("sin_acc", ps->sin_acc, 4, 0x3800);
     F("tenet_acc", ps->tenet_acc, 4, 0x4800);
     F("n_a", &ps->n_a, 1, 1);
@@ -189,7 +189,7 @@ SHIM_API int shim_planet_raw(const char *name, uint8_t *buf, int write)
     F("embos_next_hi", &g->embos_next.hi, 4, 1);
     F("embos_next_lo", &g->embos_next.lo, 4, 1);
     F("year", &g->year, 4, 1);
-    F("unk_5c6678", &g->unk_5c6678, 2, 1);
+    F("karma_history_avg", &g->karma_history_avg, 2, 1);
     F("unk_57e058", &g->unk_57e058, 4, 1);
     F("unk_630420", &g->unk_630420, 4, 1);
     F("unk_5bb108", &g->unk_5bb108, 4, 1);

@@ -32,7 +32,7 @@ from port import Port  # noqa: E402
 # name -> (address in ALIFE.EXE, byte size); the port side is shim_planet_raw
 FIELDS = {
     'sectors': (0x57e1c0, 64 * 32 * 0x2a),
-    'grid': (0x506c40, 0x4000),
+    'migration': (0x506c40, 0x4000),
     'sin_acc': (0x50acf0, 0xe000),
     'tenet_acc': (0x4f4438, 0x12000),
     'rec_a_xy': (0x4f4030, 64 * 8), 'rec_a_v': (0x5068b8, 64 * 14),
@@ -46,7 +46,7 @@ FIELDS = {
     'planet_cursor': (0x630434, 4), 'planet_deaths_last': (0x630488, 4), 'planet_deaths': (0x638694, 4),
     'planet_aaaa': (0x6301f3, 1), 'embos_hi': (0x630490, 4), 'embos_lo': (0x630494, 4),
     'embos_next_hi': (0x6303c0, 4), 'embos_next_lo': (0x6303c4, 4), 'year': (0x630268, 4),
-    'unk_5c6678': (0x5c6678, 2), 'unk_57e058': (0x57e058, 4), 'unk_630420': (0x630420, 4),
+    'karma_history_avg': (0x5c6678, 2), 'unk_57e058': (0x57e058, 4), 'unk_630420': (0x630420, 4),
     'unk_5bb108': (0x5bb108, 4),
     # runtime (not saved)
     'avg_ralf': (0x57e010, 1), 'avg_not_ocra': (0x5931c0, 1), 'avg_not_opra': (0x626590, 1),

@@ -7,7 +7,7 @@
  * Each year, per realm (Heaven in phase 70, Hell in phase 80), the realm
  * year walks the map column by column and:
  *
- *  - counts the jobs of every structure (zones: RealmTileInfo.unk_08 of the
+ *  - counts the jobs of every structure (zones: RealmTileInfo.jobs of the
  *    building; set 16 rails 120, set 29 240, the others the `jobs` of
  *    their BuildingSpec, siphons / 1000) into the realm's per-set job
  *    totals, and the capacity of training centres (set 7), ports (13),
@@ -48,13 +48,13 @@
  * when the pass is complete. */
 bool economy_realm_year(void);
 
-/* 0x43eb7c: the yearly score (g_state.unk_57e09c) from the variety of
+/* 0x43eb7c: the yearly score (g_state.score) from the variety of
  * both realms, SOULs, pennies, EMBOs, lost SOULs and the average
  * happiness. */
 void economy_score(void);
 
 /* 0x43e4e5: maybe starts a random Bad Thing (enabled kinds in
- * g_state.unk_5f746c, chance by difficulty). */
+ * g_state.bad_things_enabled, chance by difficulty). */
 void economy_random_bad_things(void);
 
 /* Process-start state of the module (the pass cursor, the realms'

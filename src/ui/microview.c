@@ -664,7 +664,7 @@ static void loan_panel(void)
     int8_t years = s->years_left, rate = s->rate;
     GfxRect r = {0x61, 0xe4, 0xa0, 0xd7};
     char buf[96], num[FMT_NUM_LEN];
-    uint32_t soul_rate = g_state.unk_630430;
+    uint32_t soul_rate = g_state.soul_rate;
     PlaneStats *realm = realm_cur();
     bool hell = g_plane == GS_PLANE_HELL;
     fill(0x62, 0xa0, 0x83, 0x32, 100);

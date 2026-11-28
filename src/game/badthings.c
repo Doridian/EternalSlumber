@@ -241,12 +241,12 @@ static void freeze_start(int plane)
     bt_select_plane(plane);
     PlaneStats *r = realm_cur();
     if (r->freeze_target != 0 || r->freeze_spread != 0) {
-        g_state.unk_5b2f61 &= (uint8_t)~bit;
+        g_state.bad_things_active &= (uint8_t)~bit;
         return;
     }
     int n = count_roads();
     if (n == 0) {
-        g_state.unk_5b2f61 &= (uint8_t)~bit;
+        g_state.bad_things_active &= (uint8_t)~bit;
         return;
     }
     n = rand_range(1, n);
@@ -280,17 +280,17 @@ static void thief_start(bool nose)
     int slot = (int8_t)mapobj_spawn(0, (int8_t)y, nose ? 0x19 : 0x18, 0, 0, 0, 1, 3, nose ? 1 : 3, 0, 0xfffffffdu,
                                     0x19, 1);
     if (slot < 1) {
-        g_state.unk_5b2f61 &= nose ? 0xef : 0xdf;
+        g_state.bad_things_active &= nose ? 0xef : 0xdf;
         return;
     }
     if (nose) {
-        memset(g_state.unk_593200, 0, sizeof g_state.unk_593200);
-        g_state.unk_638654 = 0, g_state.unk_638653 = 0, g_state.unk_63050c = 0;
+        memset(g_state.nose_loot, 0, sizeof g_state.nose_loot);
+        g_state.nose_ty = 0, g_state.nose_tx = 0, g_state.nose_n = 0;
         sound_stop(0x10055);
         bt_music_play(0x10055);
     } else {
-        memset(g_state.unk_5bb0b0, 0, sizeof g_state.unk_5bb0b0);
-        g_state.unk_57e09a = 0, g_state.unk_57e098 = 0, g_state.unk_5bb110 = 0;
+        memset(g_state.handbasket_loot, 0, sizeof g_state.handbasket_loot);
+        g_state.handbasket_ty = 0, g_state.handbasket_tx = 0, g_state.handbasket_n = 0;
         sound_stop(0x1006c);
         bt_music_play(0x1006c);
     }
@@ -300,18 +300,18 @@ static void thief_start(bool nose)
 void bt_dice_start(void)
 {
     int8_t x;
-    if (g_state.unk_63050d == 0) {
+    if (g_state.croupier_slot == 0) {
         x = 0;
-        g_state.unk_63050d = (uint8_t)mapobj_spawn(0, 4, 0x1a, 0xc, 1, 0, 1, 5, 3, 0xf, 0xffffffffu, 0x1e, 1);
+        g_state.croupier_slot = (uint8_t)mapobj_spawn(0, 4, 0x1a, 0xc, 1, 0, 1, 5, 3, 0xf, 0xffffffffu, 0x1e, 1);
         bt_music_play(0x1006d);
         g_state.object_count++;
     } else {
-        x = g_state.unk_63050d < GS_MAP_OBJECTS ? g_state.objects[g_state.unk_63050d].x : 0;
+        x = g_state.croupier_slot < GS_MAP_OBJECTS ? g_state.objects[g_state.croupier_slot].x : 0;
     }
     int r = rand_range(0x14, 0x50);
-    if (g_state.unk_63050d >= GS_MAP_OBJECTS)
+    if (g_state.croupier_slot >= GS_MAP_OBJECTS)
         return; /* SAFETY (always on): the spawn failed; the original writes past the object table */
-    MapObjectRec *d = &g_state.objects[g_state.unk_63050d];
+    MapObject *d = &g_state.objects[g_state.croupier_slot];
     d->dx = x < r ? 4 : -4;
     d->fade = (uint8_t)(abs(r - x) / 4);
 }
@@ -336,7 +336,7 @@ static void disco_start(void)
     if ((int8_t)mapobj_spawn(x, y, 0x1b, 0, 0, 0, 1, 4, 1, dir, 0xffffffffu, 0x1e, 1) > 0) {
         bt_music_play(0x10053);
         g_state.object_count++;
-        g_state.unk_630484++;
+        g_state.disco_dancers++;
         if (g_badthings_hooks.repaint)
             g_badthings_hooks.repaint();
         if ((int8_t)mapobj_spawn(0x31, 0x32, 0x1b, 4, 0, 0, 4, 2, 2, 0, 0xffffffffu, 0x1e, 1) > 0)
@@ -347,7 +347,7 @@ static void disco_start(void)
 /* 0x443c58 */
 void bt_disco_end(void)
 {
-    g_state.unk_5b2f61 &= 0x7f;
+    g_state.bad_things_active &= 0x7f;
     bt_music_fade(0xb4);
     bt_message("It's About Time" /* 0x65f950 */, "Vinnie the Disco Inferno guy has boogied out of Hell!" /* 0x65f918 */,
                "&Cool!\0" /* 0x65f910 */);
@@ -499,7 +499,7 @@ void bad_thing_start(int which)
         which = -which;
     if (g_state.bad_things == 0)
         return;
-    uint8_t *bits = &g_state.unk_5b2f61;
+    uint8_t *bits = &g_state.bad_things_active;
     int free = (int8_t)mapobj_free_count();
     switch (which) {
     case BAD_BIRDS:
@@ -582,9 +582,9 @@ void bad_thing_start(int which)
 /* 0x444d23 */
 void badthings_bankruptcy(void)
 {
-    uint8_t (*w)[6] = g_state.unk_5f4cd0;
+    DoomWalker *w = g_state.doom_walkers;
     int8_t vx = g_state.view_dir_x, vy = g_state.view_dir_y;
-    w[0][0] = 3;
+    w[0].plane = 3;
     bt_music_fade(0xb4);
     if (g_badthings_hooks.news)
         g_badthings_hooks.news(0x36b);
@@ -592,26 +592,26 @@ void badthings_bankruptcy(void)
         g_badthings_hooks.helpers_off();
     bt_music_play(0x10052);
     for (int i = 0; i < 4; i++)
-        w[i][1] = 0, w[i][2] = 1;
-    w[0][1] = (uint8_t)rand_range(0xc, 0x58);
+        w[i].x = 0, w[i].y = 1;
+    w[0].x = (int8_t)rand_range(0xc, 0x58);
     if (vy < 0)
-        w[0][2] = 99;
-    w[0][5] = 6;
-    w[1][1] = (uint8_t)rand_range(0xc, 0x58);
+        w[0].y = 99;
+    w[0].steps = 6;
+    w[1].x = (int8_t)rand_range(0xc, 0x58);
     if (vy < 0)
-        w[1][2] = 99;
-    w[1][0] = 1;
-    w[1][5] = 6;
-    w[2][2] = (uint8_t)rand_range(0xc, 0x58);
+        w[1].y = 99;
+    w[1].plane = 1;
+    w[1].steps = 6;
+    w[2].y = (int8_t)rand_range(0xc, 0x58);
     if (vx < 0)
-        w[2][1] = 0x62;
-    w[2][0] = 3;
-    w[2][5] = 6;
-    w[3][2] = (uint8_t)rand_range(0xc, 0x58);
+        w[2].x = 0x62;
+    w[2].plane = 3;
+    w[2].steps = 6;
+    w[3].y = (int8_t)rand_range(0xc, 0x58);
     if (vx < 0)
-        w[3][1] = 0x62;
-    w[3][0] = 1;
-    w[3][5] = 6;
+        w[3].x = 0x62;
+    w[3].plane = 1;
+    w[3].steps = 6;
 }
 
 /* 0x4440b3: burns the size x size area at (x, y) (roads only if entry > 3)
@@ -650,28 +650,28 @@ static void burn_small(int x, int y)
 void badthings_doom_step(void)
 {
     int saved = g_world.plane;
-    uint8_t *w = g_state.unk_5f4cd0[0];
+    DoomWalker *w = &g_state.doom_walkers[0];
     int8_t vx = g_state.view_dir_x, vy = g_state.view_dir_y;
-    if ((int8_t)w[3] == vx || (int8_t)w[4] == vy) {
-        if (w[5] == 0) {
-            w[5] = (uint8_t)rand_range(3, 8);
-            if (w[3] == 0 || w[4] == 0) {
-                w[3] = (uint8_t)vx, w[4] = (uint8_t)vy;
+    if (w->dx == vx || w->dy == vy) {
+        if (w->steps == 0) {
+            w->steps = (uint8_t)rand_range(3, 8);
+            if (w->dx == 0 || w->dy == 0) {
+                w->dx = vx, w->dy = vy;
             } else if (rand_range(0, 1) == 0) {
-                w[4] = (uint8_t)vy, w[3] = 0;
+                w->dy = vy, w->dx = 0;
             } else {
-                w[3] = (uint8_t)vx, w[4] = 0;
+                w->dx = vx, w->dy = 0;
             }
         } else {
-            w[5]--;
+            w->steps--;
             if (rand_range(0, 0x1b) == 0)
                 bt_sound(rand_range(0, 1) == 0 ? 0x10032 : 0x10033, 1);
         }
     } else {
-        w[3] = (uint8_t)vx, w[4] = (uint8_t)vy;
+        w->dx = vx, w->dy = vy;
     }
-    bt_select_plane(w[0]);
-    int8_t cx = (int8_t)w[1], cy = (int8_t)w[2], ddx = (int8_t)w[3], ddy = (int8_t)w[4];
+    bt_select_plane(w->plane);
+    int8_t cx = w->x, cy = w->y, ddx = w->dx, ddy = w->dy;
     int8_t ox = 0, oy = 0;
     if (ddx == 0)
         ox = i8(vx * 2);
@@ -766,20 +766,20 @@ void badthings_doom_step(void)
     }
     if (g_badthings_hooks.window_update)
         g_badthings_hooks.window_update();
-    w[1] = (uint8_t)(w[1] + w[3] * 2);
-    w[2] = (uint8_t)(w[2] + w[4] * 2);
-    if ((int8_t)w[1] < -10 || (int8_t)w[1] > 'm' || (int8_t)w[2] < -10 || (int8_t)w[2] > 'm') {
-        w[1] = 0, w[2] = 0;
+    w->x = i8(w->x + w->dx * 2);
+    w->y = i8(w->y + w->dy * 2);
+    if (w->x < -10 || w->x > 'm' || w->y < -10 || w->y > 'm') {
+        w->x = 0, w->y = 0;
         if (rand_range(0, 1) == 0) {
-            w[2] = (uint8_t)rand_range(0xc, 0x58);
+            w->y = (int8_t)rand_range(0xc, 0x58);
             if (g_state.view_dir_x < 0)
-                w[1] = 99;
+                w->x = 99;
         } else {
-            w[1] = (uint8_t)rand_range(0xc, 0x58);
+            w->x = (int8_t)rand_range(0xc, 0x58);
             if (g_state.view_dir_y < 0)
-                w[2] = 99;
+                w->y = 99;
         }
-        w[0] = w[0] == 1 ? 3 : 1;
+        w->plane = w->plane == 1 ? 3 : 1;
     }
     bt_select_plane(saved);
 }

@@ -107,12 +107,12 @@ SHIM_API void shim_bt_set(uint32_t addr, uint32_t v)
 {
     switch (addr) {
     case 0x593248: g_state.bad_things = v; break;
-    case 0x5f746c: g_state.unk_5f746c = v; break;
-    case 0x5b2f5c: g_state.unk_5b2f5c = v; break;
+    case 0x5f746c: g_state.bad_things_enabled = v; break;
+    case 0x5b2f5c: g_state.quiet_years = v; break;
     case 0x5fa5f8: g_state.view_dir_x = (int8_t)v; break;
     case 0x5bb118: g_state.view_dir_y = (int8_t)v; break;
-    case 0x5b2f61: g_state.unk_5b2f61 = (uint8_t)v; break;
-    case 0x638668: g_state.unk_638668 = v; break;
+    case 0x5b2f61: g_state.bad_things_active = (uint8_t)v; break;
+    case 0x638668: g_state.special_sites = v; break;
     default: break;
     }
 }
@@ -133,7 +133,7 @@ SHIM_API void shim_bt_realm_set(int plane, int off, int v)
 SHIM_API void shim_bt_special(int i, int x, int y)
 {
     if (i >= 0 && i < 10)
-        g_build.special_pos[i][0] = (uint8_t)x, g_build.special_pos[i][1] = (uint8_t)y;
+        g_build.special_pos[i].x = (uint8_t)x, g_build.special_pos[i].y = (uint8_t)y;
 }
 
 /* g_state.objects in the original's 0x17-byte layout (63 records), and the
@@ -141,7 +141,7 @@ SHIM_API void shim_bt_special(int i, int x, int y)
 SHIM_API int shim_bt_objects(uint8_t *out)
 {
     for (int i = 0; i < GS_MAP_OBJECTS; i++) {
-        const MapObjectRec *o = &g_state.objects[i];
+        const MapObject *o = &g_state.objects[i];
         uint8_t *p = out + i * 0x17;
         p[0] = o->plane, p[1] = (uint8_t)o->x, p[2] = (uint8_t)o->y, p[3] = (uint8_t)o->dx, p[4] = (uint8_t)o->dy;
         p[5] = (uint8_t)o->size, p[6] = o->set, p[7] = o->frame, p[8] = o->first_frame, p[9] = o->delay;
@@ -150,5 +150,5 @@ SHIM_API int shim_bt_objects(uint8_t *out)
             p[11 + k] = (uint8_t)(o->set_mask >> (8 * k)), p[19 + k] = (uint8_t)(o->flags >> (8 * k));
         p[15] = o->fade, p[16] = o->unk_10, p[17] = o->unk_11, p[18] = o->priority;
     }
-    return g_state.unk_5b2f61;
+    return g_state.bad_things_active;
 }

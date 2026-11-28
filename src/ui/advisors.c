@@ -341,7 +341,7 @@ static void evaluate_realm(int plane, uint32_t *total)
     for (int i = 0; i < ADV_ISSUES; i++)
         r->advice[i] = ADV_NONE;
 
-    int8_t debt = (int8_t)g_state.unk_593247; /* years in the red */
+    int8_t debt = g_state.red_years; /* years in the red */
     if (debt != 0) {
         if (debt < 10)
             add_issue(r, 15);
