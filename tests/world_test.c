@@ -232,10 +232,10 @@ static void test_accessors(void)
     sim_cell(3, 4)->zone.kind_happiness |= 0x50;
     sim_set_zone_kind(3, 4, 2);
     CHECK(sim_zone_kind(3, 4) == 2 && sim_cell(3, 4)->zone.kind_happiness == 0x52, "zone kind nibble");
-    sim_cell(3, 4)->zone.perm = 1000;
-    sim_cell(3, 4)->zone.temp = 234;
-    CHECK(sim_perm(3, 4) == 1000 && sim_temp(3, 4) == 234 && sim_pop(3, 4) == 1234, "perm/temp");
-    CHECK(g_state.plane[3].sim[4 * 100 + 3].zone.perm == 1000, "sim row-major");
+    sim_cell(3, 4)->zone.temp = 1000;
+    sim_cell(3, 4)->zone.perm = 234;
+    CHECK(sim_temp(3, 4) == 1000 && sim_perm(3, 4) == 234 && sim_pop(3, 4) == 1234, "perm/temp");
+    CHECK(g_state.plane[3].sim[4 * 100 + 3].zone.temp == 1000, "sim row-major");
     /* soul groups */
     soul_group_set(50, 60, 77);
     CHECK(soul_group_get(50, 60) == 0 && sim_cell(50, 60)->road.group == 0, "free group cleared");
@@ -326,7 +326,7 @@ static void check_save(const char *path)
         const char *name = pl == 1 ? "Hell" : "Heaven";
         printf("  %-6s population %" PRIu32 " (cells %" PRIu64 "), zone cells %d (%d empty, %d buildings, %d special, "
                "%d part cells), ports %u, roads %d (%d with a soul group)\n",
-               name, r->population, pop, zone_cells, zones, buildings, specials, parts, r->n_ports, roads, grouped);
+               name, r->population, pop, zone_cells, zones, buildings, specials, parts, r->n_gates, roads, grouped);
         printf("         cells by set:");
         for (int i = 0; i < 32; i++)
             if (sets[i])
@@ -335,13 +335,13 @@ static void check_save(const char *path)
         CHECK(pop == r->population, "%s: population %" PRIu32 " != sum of zone SOULs %" PRIu64, name, r->population,
               pop);
         CHECK(zone_cells == r->n_zones, "%s: n_zones %u != zone cells %d", name, r->n_zones, zone_cells);
-        CHECK(sets[13] == r->n_ports, "%s: n_ports %u != set-13 cells %d", name, r->n_ports, sets[13]);
-        for (int i = 0; i < r->n_ports && i < 50; i++) {
-            int x = r->ports[i].x, y = r->ports[i].y;
-            CHECK(x < GS_MAP_W && y < GS_MAP_H && cell_tileset(x, y) == 13, "%s: port %d (%d,%d) not set 13", name, i,
+        CHECK(sets[13] == r->n_gates, "%s: n_gates %u != set-13 cells %d", name, r->n_gates, sets[13]);
+        for (int i = 0; i < r->n_gates && i < 50; i++) {
+            int x = r->gates[i].x, y = r->gates[i].y;
+            CHECK(x < GS_MAP_W && y < GS_MAP_H && cell_tileset(x, y) == 13, "%s: gate %d (%d,%d) not set 13", name, i,
                   x, y);
             for (int j = 0; j < i; j++)
-                CHECK(r->ports[j].x != x || r->ports[j].y != y, "%s: port %d repeats", name, i);
+                CHECK(r->gates[j].x != x || r->gates[j].y != y, "%s: gate %d repeats", name, i);
         }
         CHECK(r->loans <= 100, "%s: +0x80ef not clamped", name);
     }

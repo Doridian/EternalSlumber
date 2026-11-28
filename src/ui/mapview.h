@@ -25,7 +25,7 @@
 /* Layers: the ids of their buttons (0x6607b0 holds the current one). */
 enum {
     MAPVIEW_CLOSE = 1099,
-    MAPVIEW_TEMP_PERM = 0x44c, /* temporary / permanent SOULs */
+    MAPVIEW_TEMP_PERM = 0x44c, /* permanent / temporary SOULs */
     MAPVIEW_EFFICIENCY = 0x44d,
     MAPVIEW_VIBES = 0x44e,
     MAPVIEW_CAPACITY = 0x44f,

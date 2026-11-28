@@ -95,7 +95,7 @@ are incremental (they return 0 until they've walked the whole map or planet):
 |---|---|---|---|
 | 0 | | year start: 0x62659c = 0x7ff, status | 20 |
 | 20 (0x14) | | `planet_stats_accumulate` 0x4aae01: 1024 planet sectors per call, averages of four sector bytes into 0x6301f3/0x57e010/0x5931c0/0x626590; at the end clears realm +0x7a08 tables (0x452267) | 30 |
-| 30 (0x1e) | | `planet_emit_souls` 0x4ab77a (25 sectors per call: deaths -> SOULs via 0x4ab5d4 -> 0x445785); then `0x49c8b8` (planet year: tech decay, disasters), per realm `0x46114f` (SOULs arriving at ports/gates) and `0x460b16` (arrivals on random roads); soul-rate scaling | 10 |
+| 30 (0x1e) | | `planet_emit_souls` 0x4ab77a (25 sectors per call: deaths -> SOULs via 0x4ab5d4 -> 0x445785); then `0x49c8b8` (planet year: tech decay, disasters), per realm `0x46114f` (SOULs arriving at gates) and `0x460b16` (arrivals on random roads); soul-rate scaling | 10 |
 | 10 | | `0x49a2da` planet sector update (incremental) | 15 |
 | 15 (0xf) | | `planet_tech_update` 0x49b05c (EMBO inventions, "With Pottery, EMBOs can ..."); year-end resets of counters, graphs redrawn, `0x47d6fb` (Soulview trackers age) | 100 |
 | 100 | 3 | `sim_zone_scan` 0x4607d6: up to 50 zone cells (sets 14/15) per call -> `0x45f382`; set 5 cells -> `0x4606cf`; end of map -> `0x445416` | 90 |
@@ -104,10 +104,10 @@ are incremental (they return 0 until they've walked the whole map or planet):
 | 50 (0x32) | 1 | same for Hell; totals into 0x630438 / 0x6390e8 | 60 |
 | 60 (0x3c) | 3,1 | `0x43a81d` (per-cell influence/vibes), `0x43b86f`; `0x448150` (soul rate from the 0x6391d0 table) -> 0x630430; `0x42fddf` (Karma rail check) | 70 |
 | 70 (0x46) | 3 | `0x43ed55` realm year: buildings, workforce, banks and loans, training centres | 80 |
-| 80 (0x50) | 1 | same for Hell; then cross-realm overflow (`0x446242(3,1)`, `(1,3)`), budget `0x43eb7c`, status, Microview/Macromanager refresh, per realm `0x43188a`, `0x42dd50` (siphons, set 30), `0x435f3d`, `0x446829`; `graph_history_record` 0x40d34b, `0x4154ab`, `graphview_draw`, `mapview_refresh`, `0x43e4e5` (random Bad Things), bankruptcy check (`bignum_less(pennies, 0)` -> `0x444d23`), `0x434d2d`, `advisor_update`, `news_popup_show(0x36d)`, `scenario_event_step` | 0 |
+| 80 (0x50) | 1 | same for Hell; then cross-realm overflow (`0x446242(3,1)`, `(1,3)`), budget `0x43eb7c`, status, Microview/Macromanager refresh, per realm `0x43188a`, `0x42dd50` (Limbos, set 30), `0x435f3d`, `0x446829`; `graph_history_record` 0x40d34b, `0x4154ab`, `graphview_draw`, `mapview_refresh`, `0x43e4e5` (random Bad Things), bankruptcy check (`bignum_less(pennies, 0)` -> `0x444d23`), `0x434d2d`, `advisor_update`, `news_popup_show(0x36d)`, `scenario_event_step` | 0 |
 
 So the dependency of the whole thing is: planet -> SOULs -> realms (zones,
-roads, ports) -> economy -> views.
+roads, gates) -> economy -> views.
 
 ## State model (port)
 
@@ -151,10 +151,10 @@ Decided in WP0; details at the top of `src/game/world.h`.
   persistent fields go into `state.h` and `savegame.c` together.
 
 Consistency facts the saves confirm (`tests/world_test`): realm
-`population` (+0x7fec) is exactly the sum of sim-cell +2 and +6 (permanent
-and temporary SOULs) over all cells of zone buildings (sets 14/15 and their
+`population` (+0x7fec) is exactly the sum of sim-cell +2 and +6 (temporary
+and permanent SOULs) over all cells of zone buildings (sets 14/15 and their
 set-0 parts); `n_zones` (+0x80df) is the number of set-14/15 cells; the
-ports list (+0x7860, `n_ports` +0x8044) holds exactly the set-13 cells.
+gates list (+0x7860, `n_gates` +0x8044) holds exactly the set-13 cells.
 
 ## Key global state
 
@@ -167,7 +167,7 @@ the savegame agent is naming these. What's known:
 |---|---|---|---|
 | `map_cells_hell/middle/heaven` 0x593270 / 0x5bb270 / 0x6265b0 | 100x100 u32 each | cell grids (map.md) | yes (column-major) |
 | `map_objmap_*` | 100x100 u8 each | object map | yes |
-| `sim_cells_hell` 0x5fa670, `sim_cells_heaven` 0x5c6680 | 100x100 x 18 B | sim cells; a union keyed by the cell's tile set, one struct per set in `SimCell` (state.h). Byte 0 is flags of the flood fills (0x10 supplied by a siphon network, 0x20 fill mark); set 0 parts: +0xa/+0xb origin x/y; zones (14/15): +1 kind / happiness nibbles, +2/+6 perm/temp SOULs, +0xa SOUL-years, +0xe lock bit 7, +0xf/+0x10 funding focus, +0x11 departure rate; roads: +1 group mark, +3 soul group (`0x45852f`/`0x458490`), +5/+9 traffic; ports, gates, stations, Limbo: +1/+5 current/previous counts | yes (by set) |
+| `sim_cells_hell` 0x5fa670, `sim_cells_heaven` 0x5c6680 | 100x100 x 18 B | sim cells; a union keyed by the cell's tile set, one struct per set in `SimCell` (state.h). Byte 0 is flags of the flood fills (0x10 supplied by a siphon network, 0x20 fill mark); set 0 parts: +0xa/+0xb origin x/y; zones (14/15): +1 kind / happiness nibbles, +2/+6 temp/perm SOULs, +0xa SOUL-years, +0xe lock bit 7, +0xf/+0x10 funding focus, +0x11 departure rate; roads: +1 group mark, +3 soul group (`0x45852f`/`0x458490`), +5/+9 traffic; ports, gates, stations, Limbo: +1/+5 current/previous counts | yes (by set) |
 | `realm_heaven` 0x5b2f70, `realm_hell` 0x630520 | ~0x8130 B each | per-realm statistics; `realm_current` 0x630428 points at one (set by `map_view_select_plane`). Layout below | yes ("~32 KB block" per plane) |
 | `realm_tile_info` 0x5bb0a4 | ptr | per-realm tile-type table: `tile_info_heaven` 0x5c5c20 / `tile_info_hell` 0x5f7480, 0x84 x 0x14 B (`RealmTileInfo` in world.h: cost, base cost, jobs, zone kind, vibes), built by 0x452581 | no |
 | 0x65ed74/78/7c/80 | u32 | per-realm constants set by plane select (3/0x15, 0/3, 0/0x21, 0x24/0x2c) | no |
@@ -201,7 +201,7 @@ the savegame agent is naming these. What's known:
 | +0x0000 | 7 x 16 x 0x89 {u32, u32, u32[32], u8} | [zone kind][16] SOUL counts, v[] by age bucket (0x445416 ages them), this year |
 | +0x3bf0 | same | previous year |
 | +0x77e0 / +0x7820 | u32[16] x 2 | by sin/virtue (copied to the history) |
-| +0x7860 | 50 x {u8 x, u8 y}, count at +0x8044 | ports/gates list: exactly the set-13 cells (walked by 0x46114f, 0x446829, 0x447e8f) |
+| +0x7860 | 50 x {u8 x, u8 y}, count at +0x8044 | gates list: exactly the set-13 cells (walked by 0x46114f, 0x446829, 0x447e8f) |
 | +0x78c4 | 128 x {x, y} | |
 | +0x79c4 | 20 x {x, y} | (history) |
 | +0x79ec | u32[7] | |
@@ -209,7 +209,7 @@ the savegame agent is naming these. What's known:
 | +0x7e48 / +0x7e68 | 16 x {x, y} / u32[16] | best group per sin (0x4609c7) |
 | +0x7ea8 / +0x7eac | u32, u32[16] | SOULs added, total and per sin |
 | +0x7eec, +0x7ef0 | u32, u32[16] | |
-| +0x7f30 / +0x7f38 | u32 | arrivals (0x460b16) / siphon pool (0x42dd50) |
+| +0x7f30 / +0x7f38 | u32 | Limbos built (`n_limbos`, 0x460b16) / the Limbo pool (`in_limbo`, 0x42dd50) |
 | +0x7f3c..+0x7fcc | u32[7] x 4, u32[8] x 2 | (history) |
 | +0x7fec..+0x8010 | u32 x 10 | +0x8000/+0x8004 compared by the cross-realm overflow |
 | +0x809f | u32[16] | cleared by the SOUL flow pass |
@@ -235,7 +235,7 @@ proposals.
 | 0x42b102-0x42b88a | 13 (13) | map cell accessors (`map_cell_get/set_*`, `map_cell_origin_set/index`, `tile_index_footprint`) | | high |
 | 0x42b88b-0x42d637 | 6 (0) | structure category 0x42b88b (set+index -> class, 26 callers), 0x42bb64, 0x42bf5c, **destroy structure** 0x42c09b ("nuke this Special Structure?", called by tools, Bad Things, views) | 0x42c09b | medium |
 | 0x42d638-0x4306cf | 11 (1) | Karma rail tracing on plane 2 (set 16 rails to stations on planes 1/3): 0x42d638 (recursive), 0x42e5fa, 0x42f129, 0x42fddf (phase 60), 0x43008b; `map_stamp_building` 0x4301b0 (writes a footprint, part cells point at the origin) | 0x42fddf | medium |
-| 0x4306d0-0x43293c | 28 (0) | sim-cell accessors and population: 0x43085d, 0x43089b, 0x431b40/0x431bd6 (counts via origin), 0x431ca0/0x431ebf (perm / temp population; 0x4320de = sum), 0x43217a/0x43231d, yearly 0x43188a | 0x43188a | medium |
+| 0x4306d0-0x43293c | 28 (0) | sim-cell accessors and population: 0x43085d, 0x43089b, 0x431b40/0x431bd6 (counts via origin), 0x431ca0/0x431ebf (temp / perm population; 0x4320de = sum), 0x43217a/0x43231d, yearly 0x43188a | 0x43188a | medium |
 | 0x43293d-0x436470 | 15 (0) | Karma stations and trains (plane 2): rebuild 0x433106, trains 0x434dc4 (every 500 ms), 0x43404a, 0x43455c (recursive), 0x435509, yearly 0x435f3d | 0x433106, 0x434dc4 | medium |
 | 0x436471-0x43a492 | 4 (1) | `map_object_think` 0x437184 (12.8 KB: per-object behaviour for Bad Things and other movers; called by `map_objects_step`), 0x436521, 0x4366ab | | high |
 | 0x43a493-0x44180a | 30 (1) | **Realm yearly accounting**: influence/vibes 0x43a81d, 0x43b86f, building upgrade 0x43bbe7, workforce/training 0x43c9a0, recursive 0x43d3d8, `bad_thing_start` 0x43dc3c (Birds, Bats, Blues, Freeze, ...), random Bad Things 0x43e4e5, budget 0x43eb7c, realm year 0x43ed55 (banks, loans, "homegrown Angels/Demons") | 0x43ed55, 0x43eb7c, `bad_thing_start` | medium |
@@ -377,12 +377,12 @@ the original address in a comment to the *owner's* header, never its own copy.
   0x47e165, 0x47e3be, 0x47e4be, 0x47eaf7, 0x47ed71 in `src/game/soultrack.c`).
   Interface as built (`src/game/souls.h`, which also explains the flow):
   `souls_zone_scan()`, `souls_flow(max_groups)`, `souls_gate_arrivals()`
-  (0x46114f), `souls_siphon_release()` (0x460b16), `soul_group_add()`,
+  (0x46114f), `souls_limbo_release()` (0x460b16), `soul_group_add()`,
   `area_search()`, `souls_zone_evict()` (0x45fd84), `souls_gate_spawn()`
   (0x461636), runtime counters `souls_groups_created` / `souls_gate_arrived`
   / `souls_to_heaven` / `souls_to_hell`. Differential test against the
   original: `tools/emu/test_souls.py` (scenarios as shipped, and
-  `--synthetic` with Omnibolges, siphons and Soulview trackers added).
+  `--synthetic` with Omnibolges, Limbos and Soulview trackers added).
   Map object marks (0x4ee5d8/0x4ed550) are in `game/mapobj.h` (WP3).
 
 ### WP2: build tools, structures, world setup (priority 2)

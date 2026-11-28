@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Build tools (WP2, 0x449c6e-0x4514a3 in ALIFE.EXE): placing zones,
- * buildings, roads, Karma rails, ports/gates and water, the cost checks,
+ * buildings, roads, Karma rails, gates and water, the cost checks,
  * footprint validation and the auto-tiling of roads, rails and water.
  *
  * Everything works on the selected plane of g_world / g_state like the
@@ -25,7 +25,7 @@
  *
  * Tool ids (the control panel's, 0x450aba / 0x44da29):
  *   1-8 zones (zone kind tool-1; 8 is the shared "Generic" zone),
- *   9 ports/gates (set 13), 10 roads, 11 Karma stations (set 17),
+ *   9 gates (set 13), 10 roads, 11 Karma stations (set 17),
  *   12 Karma rails (set 16 on plane 2), 13 set 7, 14 set 8, 15 set 9 or
  *   water, 16 set 6 (on roads) or rocks (set 10), 17-19 chooser items
  *   (special structures etc.), 20 bulldozer, 0xfa-0xfc a money cheat
@@ -138,7 +138,7 @@ enum {
 /* 0x44b4fb: places one building of tile `set`/`index` and footprint `size`
  * at (x, y) on the current plane: rotation-dependent origin, cost and
  * bounds check, per-set rules (one per customer, Heaven/Hell variants,
- * ports max 50, banks max 20, Karma stations on three planes), footprint
+ * gates max 50, banks max 20, Karma stations on three planes), footprint
  * check, stamping, sim-cell init, road-access tint, pay. Returns true on
  * success. */
 bool build_place(unsigned set, unsigned index, int size, int x, int y, unsigned flags);

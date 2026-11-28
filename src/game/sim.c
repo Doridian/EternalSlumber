@@ -205,9 +205,9 @@ static void year_end(void)
     for (int plane = GS_PLANE_HELL; plane <= GS_PLANE_HEAVEN; plane += 2) {
         select_plane(plane);
         realm_set29_year();
-        realm_siphons_fill();
+        realm_limbos_fill();
         karma_year();
-        realm_ports_year();
+        realm_gates_year();
     }
     hook(g_sim_hooks.graph_record);
     hook(g_sim_hooks.graph_summary);
@@ -325,7 +325,7 @@ static void run_phase(int speed)
         for (int plane = GS_PLANE_HEAVEN; plane >= GS_PLANE_HELL; plane -= 2) {
             select_plane(plane);
             souls_gate_arrivals();
-            souls_siphon_release();
+            souls_limbo_release();
         }
         he->arrival_income = he->arrivals ? per_soul(he->arrivals) : 0;
         hl->arrival_income = hl->arrivals ? per_soul(hl->arrivals) : 0;

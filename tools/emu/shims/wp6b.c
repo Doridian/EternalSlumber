@@ -72,7 +72,7 @@ SHIM_API void shim_wp6b_rec_get(int i, uint8_t *b)
     b[0] = r->state, b[1] = r->tracking, b[2] = r->cell_x, b[3] = r->cell_y;
     b[4] = r->origin_x, b[5] = r->origin_y, b[6] = r->walker_x, b[7] = r->walker_y;
     put32(b + 8, r->seed);
-    put32(b + 0xc, r->temporary);
+    put32(b + 0xc, r->permanent);
     b[0x10] = r->plane, b[0x11] = r->zone_kind, b[0x12] = r->belief;
     put32(b + 0x13, r->time_left);
     put32(b + 0x17, r->group);
@@ -88,7 +88,7 @@ SHIM_API void shim_wp6b_rec_set(int i, const uint8_t *b)
     r->state = b[0], r->tracking = b[1], r->cell_x = b[2], r->cell_y = b[3];
     r->origin_x = b[4], r->origin_y = b[5], r->walker_x = b[6], r->walker_y = b[7];
     r->seed = get32(b + 8);
-    r->temporary = get32(b + 0xc);
+    r->permanent = get32(b + 0xc);
     r->plane = b[0x10], r->zone_kind = b[0x11], r->belief = b[0x12];
     r->time_left = get32(b + 0x13);
     r->group = get32(b + 0x17);

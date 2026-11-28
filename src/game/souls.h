@@ -5,8 +5,8 @@
  * How SOULs move through a realm
  * ------------------------------
  * SOULs are tracked in sixteen categories (where they are headed): 0-6
- * permanent residents of a zone of kind k (the seven sins / virtues),
- * 7-13 temporary residents of kind k - 7 (SOULs that believe in
+ * temporary residents of a zone of kind k (the seven sins / virtues),
+ * 7-13 permanent residents of kind k - 7 (SOULs that believe in
  * reincarnation; training centres also take these), 14 SOULs headed for a
  * Karma station (tile set 17, reincarnation to the planet) and 15 SOULs
  * headed for a Gate (set 13, on to the other realm). The realm's
@@ -16,7 +16,7 @@
  *  1. Arrivals (sim phase 30): SOULs of the dead (planet -> 0x445785, WP1)
  *     land in the ledger and the hist_b statistics. souls_gate_arrivals
  *     (0x46114f) puts them on the roads next to the realm's Gates,
- *     souls_siphon_release (0x460b16) the SOULs siphons held from last
+ *     souls_limbo_release (0x460b16) the SOULs Limbos held from last
  *     year.
  *  2. On the roads SOULs are kept in SOUL groups (g_state.soul_groups, a
  *     road cell's sim +1 high half is the group index): a total and the
@@ -37,7 +37,7 @@
  *     residents), training centres (set 8), Karma stations (17), Gates
  *     (13), Omnibolges/Love Domes (5). Set-9 buildings (Karma portals?)
  *     let it jump to another one. What is left over is lost: up to the
- *     siphons' capacity it waits there (siphoned_by_cat[], released next
+ *     Limbos' capacity it waits there (limbo_by_cat[], released next
  *     year), the rest is counted lost (lost_by_cat[], lost, lost_souls_next ->
  *     lost_souls). Every group is freed after its turn, so the roads are
  *     empty after the flow until the next arrivals and departures.
@@ -54,7 +54,7 @@
 
 /* Categories (bits of SoulGroup.mask). */
 enum {
-    SOUL_CAT_KINDS = 7,    /* 0-6 permanent, 7-13 temporary, by zone kind */
+    SOUL_CAT_KINDS = 7,    /* 0-6 temporary, 7-13 permanent, by zone kind */
     SOUL_CAT_STATION = 14, /* -> Karma station (set 17) */
     SOUL_CAT_GATE = 15,    /* -> Gate (set 13) */
     SOUL_CATS = 16
@@ -77,8 +77,8 @@ bool souls_flow(unsigned max_groups);
 /* 0x46114f, phase 30: SOULs in the ledger go out through the realm's
  * Gates onto the roads around them. */
 void souls_gate_arrivals(void);
-/* 0x460b16, phase 30: siphons (set 30) release the SOULs they hold. */
-void souls_siphon_release(void);
+/* 0x460b16, phase 30: Limbos (set 30) release the SOULs they hold. */
+void souls_limbo_release(void);
 
 /* ---- Shared with other packages ---------------------------------------- */
 
@@ -100,7 +100,7 @@ unsigned area_search(int x, int y, unsigned size, unsigned radius, int *ox, int 
 void souls_zone_evict(int x, int y, uint32_t n);
 
 /* 0x461636: put n SOULs of category cat at the next Gate with room
- * (round robin over the ports list), ledger row cat / belief j (j < 0:
+ * (round robin over the gates list), ledger row cat / belief j (j < 0:
  * total only). Returns false if no Gate could take them. */
 bool souls_gate_spawn(uint32_t n, unsigned cat, int j);
 
@@ -136,7 +136,7 @@ typedef struct SoulsStats {
     uint64_t unpacked;      /* SOULs groups carried into their walks (0x45ddf0) */
     uint64_t tracked_added; /* re-added for Soulview trackers (0x45c038) */
     uint64_t to_zones;      /* new residents (sum of 0x4324c0/0x43258b) */
-    uint64_t walk_zones, walk_training, walk_gates, walk_stations, walk_omnibolges, walk_siphons, walk_lost;
+    uint64_t walk_zones, walk_training, walk_gates, walk_stations, walk_omnibolges, walk_limbos, walk_lost;
     uint64_t walk_left;     /* still unplaced when a group was freed */
     uint64_t departed;      /* zone scan: residents due to leave (with a road) */
     uint64_t departed_lost; /* zone scan: due residents without a road */

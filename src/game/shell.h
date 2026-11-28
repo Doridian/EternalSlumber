@@ -71,7 +71,7 @@ enum {
     MENU_IDS = 0x3e
 };
 
-/* Control panel button ids (ctrlpanel_proc). 1-8 zones, 9 ports, 10
+/* Control panel button ids (ctrlpanel_proc). 1-8 zones, 9 gates, 10
  * roads, 11 Karma stations, 12 rails, 13-19 chooser tools, 20 bulldozer,
  * 21 Microview, 22 Soulview, 0x17-0x19 zone blocks, 0x1a grid, 0x1b
  * Graphview, 0x1c zoom in, 0x1d zoom out, 0x1e Planetview, 0x1f helpers,

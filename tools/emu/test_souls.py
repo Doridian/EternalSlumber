@@ -9,7 +9,7 @@ tile type tables, 0x452267) and its whole state is pushed into the
 emulated original, so both start identical. Then both run the SOUL phases
 of sim_update for some years, in its order and with its plane selects:
 
-    phase 30: 0x46114f / 0x460b16 (Gates, siphons), Heaven then Hell
+    phase 30: 0x46114f / 0x460b16 (Gates, Limbos), Heaven then Hell
     phase 100 / 90: sim_zone_scan 0x4607d6 until done, Heaven / Hell
     phase 40 / 50: 0x45e44b (flow) until done, Heaven / Hell
 
@@ -46,12 +46,12 @@ RUNTIME = [('souls_to_heaven', 0x65fe54, 4), ('souls_to_hell', 0x65fe58, 4), ('s
 # (the Soulview's walker 0x47e875 runs on both sides: game/soultrack.c, WP6b)
 STUBS = {0x47f259: 'soulview draw',
          0x4c63f0: 'sys_pump', 0x407282: 'game_frame_update',
-         # UI reached through a siphon burst (0x42c09b destroy)
+         # UI reached through a Limbo burst (0x42c09b destroy)
          0x4751af: 'snd_play', 0x475428: 'snd_preload', 0x4c2830: 'wm_send', 0x4bfc69: 'ctl_message_box',
          0x408ca4: 'ui_busy_cursor', 0x408c4d: 'views_refresh_all'}
 
 SELECT_PLANE = 0x42b102
-ZONE_SCAN, FLOW, GATES, SIPHONS = 0x4607d6, 0x45e44b, 0x46114f, 0x460b16
+ZONE_SCAN, FLOW, GATES, LIMBOS = 0x4607d6, 0x45e44b, 0x46114f, 0x460b16
 
 
 _tick = [0]
@@ -90,7 +90,7 @@ class Pair:
         self.L.shim_souls_setup()
         if synthetic:
             n = self.L.shim_souls_synthetic(3, 4, 6)
-            print('  synthetic: %d Omnibolges/siphons added, trackers on' % n)
+            print('  synthetic: %d Omnibolges/Limbos added, trackers on' % n)
         # the port's state (with the rebuilt tables) into the original
         h.emu.restore(h.fresh)
         for a in STUBS:
@@ -143,7 +143,7 @@ class Pair:
         for plane, name in ((3, 'Heaven'), (1, 'Hell')):
             self.select(plane)
             self.call('y%d %s gates' % (y, name), GATES, (), 'souls_gate_arrivals')
-            self.call('y%d %s siphons' % (y, name), SIPHONS, (), 'souls_siphon_release')
+            self.call('y%d %s Limbos' % (y, name), LIMBOS, (), 'souls_limbo_release')
         for plane, name in ((3, 'Heaven'), (1, 'Hell')):
             self.select(plane)
             k = 0
@@ -200,7 +200,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--years', type=int, default=2)
     ap.add_argument('--synthetic', action='store_true',
-                    help='add Omnibolges, siphons and Soulview trackers to each save first')
+                    help='add Omnibolges, Limbos and Soulview trackers to each save first')
     ap.add_argument('--evict', type=int, default=0, metavar='N',
                     help='also compare 0x45fd84 (evict) on N zone buildings and area_search on N spots')
     ap.add_argument('saves', nargs='*')

@@ -7,7 +7,7 @@
  * src/game/build.c, structure.c, rotate.c, newworld.c):
  * - for each save: places zones, a port, buildings and roads on Hell and
  *   Heaven, destroys some, and checks the map invariants world_test uses
- *   (ports list = set-13 cells, footprints and both origin encodings,
+ *   (gates list = set-13 cells, footprints and both origin encodings,
  *   population = zone SOULs; n_zones by the delta, the original only
  *   recounts it in the realm year);
  * - rotates the view 4x each way and expects the identical grids, and
@@ -135,10 +135,10 @@ static void check_realm(int pl, const char *what)
     world_select_plane(pl);
     PlaneStats *r = realm_cur();
     Counts c = count(pl);
-    CHECK(c.sets[13] == r->n_ports, "%s plane %d: n_ports %u != set-13 cells %d", what, pl, r->n_ports, c.sets[13]);
-    for (int i = 0; i < r->n_ports && i < 50; i++) {
-        int x = r->ports[i].x, y = r->ports[i].y;
-        CHECK(x < GS_MAP_W && y < GS_MAP_H && cell_tileset(x, y) == 13, "%s plane %d: port %d (%d,%d) not set 13",
+    CHECK(c.sets[13] == r->n_gates, "%s plane %d: n_gates %u != set-13 cells %d", what, pl, r->n_gates, c.sets[13]);
+    for (int i = 0; i < r->n_gates && i < 50; i++) {
+        int x = r->gates[i].x, y = r->gates[i].y;
+        CHECK(x < GS_MAP_W && y < GS_MAP_H && cell_tileset(x, y) == 13, "%s plane %d: gate %d (%d,%d) not set 13",
               what, pl, i, x, y);
     }
     CHECK(c.pop == r->population, "%s plane %d: population %" PRIu32 " != zone SOULs %" PRIu64, what, pl,
@@ -205,12 +205,12 @@ static void build_on_save(int pl, const char *name)
 
     /* a port (Heaven entry 0, Hell entry 2) */
     int px, py;
-    unsigned n_ports = r->n_ports;
-    bool have_port = find_free(3, &px, &py, 0) && n_ports < 50;
+    unsigned n_gates = r->n_gates;
+    bool have_port = find_free(3, &px, &py, 0) && n_gates < 50;
     if (have_port) {
         ok = build_place(13, pl == GS_PLANE_HEAVEN ? 0 : 2, 3, px, py, BUILD_RAW);
         CHECK(ok, "%s plane %d: port not placed", name, pl);
-        CHECK(r->n_ports == n_ports + 1 && r->ports[n_ports].x == px && r->ports[n_ports].y == py,
+        CHECK(r->n_gates == n_gates + 1 && r->gates[n_gates].x == px && r->gates[n_gates].y == py,
               "%s plane %d: ports list not updated", name, pl);
     }
     /* a set-8 building (3x3), clicked with the rotation's front corner */
@@ -247,7 +247,7 @@ static void build_on_save(int pl, const char *name)
     /* destroy: the port, the building, four zone cells */
     if (have_port) {
         ok = structure_destroy(px + 1, py - 1, 1, 4);
-        CHECK(ok && r->n_ports == n_ports, "%s plane %d: port not destroyed (%u ports)", name, pl, r->n_ports);
+        CHECK(ok && r->n_gates == n_gates, "%s plane %d: port not destroyed (%u ports)", name, pl, r->n_gates);
     }
     if (have_b) {
         ok = structure_destroy(bx + 2, by, 1, 4);
@@ -358,7 +358,7 @@ static void check_new_world(const char *what)
         Counts c = count(pl);
         CHECK(c.sets[10] > 0 && c.sets[2] > 400, "%s plane %d: %d rocks, %d water", what, pl, c.sets[10], c.sets[2]);
         CHECK(c.sets[18] >= 3 && c.sets[18] <= 6, "%s plane %d: %d Karma stations", what, pl, c.sets[18]);
-        CHECK(realm_cur()->n_ports == 0 && realm_cur()->cost_level >= 1, "%s plane %d: realm not reset", what, pl);
+        CHECK(realm_cur()->n_gates == 0 && realm_cur()->cost_level >= 1, "%s plane %d: realm not reset", what, pl);
         CHECK(g_world.tile_info[0].base_cost == 500 && g_world.tile_info[0x5b].base_cost == 250,
               "%s plane %d: tile info", what, pl);
         CHECK((cell_get(49, 49) & 8) && (cell_get(50, 50) & 8), "%s plane %d: centre not marked", what, pl);

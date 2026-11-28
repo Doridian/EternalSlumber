@@ -83,7 +83,7 @@ typedef struct SaveHeader {
  * Byte 0 is common to every set: SIM_* flags of the realm's flood fills.
  * The parts of a building (set 0) keep the zone fields +0x01..+0x09 of
  * SimCellZone, so code that walks a zone building's footprint reads kind,
- * perm and temp of every cell through `zone`.
+ * temp and perm of every cell through `zone`.
  *
  * The layout is the original's, packed (the emulator tests copy the grids
  * raw between the port and ALIFE.EXE): pointers to a per-set struct are
@@ -114,8 +114,8 @@ typedef struct SaveHeader {
 typedef struct SimCellPart {
     uint8_t flags;
     uint8_t kind_happiness; /* +0x01: as SimCellZone (parts of zone buildings) */
-    uint32_t perm;          /* +0x02: as SimCellZone */
-    uint32_t temp;          /* +0x06: as SimCellZone */
+    uint32_t temp;          /* +0x02: as SimCellZone */
+    uint32_t perm;          /* +0x06: as SimCellZone */
     uint8_t origin_x;       /* +0x0a: the building's origin cell */
     uint8_t origin_y;       /* +0x0b */
 } SimCellPart;
@@ -221,7 +221,7 @@ typedef struct SimCellRoad {
     uint16_t wants;         /* +0x0e: categories the buildings around can take (0x45c038) */
 } SimCellRoad;
 
-/* set 13: gates (the realm's ports list) */
+/* set 13: gates (the realm's gates list) */
 typedef struct SimCellGate {
     uint8_t flags;
     uint32_t souls;      /* +0x01: SOULs through it this year */
@@ -236,13 +236,13 @@ typedef struct SimCellGate {
 typedef struct SimCellZone {
     uint8_t flags;
     uint8_t kind_happiness; /* +0x01: SIM_ZONE_KIND | SIM_HAPPINESS << 4 */
-    /* +0x02 permanent, +0x06 temporary SOULs; their sum over all set 0/14/15
+    /* +0x02 temporary, +0x06 permanent SOULs; their sum over all set 0/14/15
      * cells is the realm population (PlaneStats.population) */
-    uint32_t perm, temp;
+    uint32_t temp, perm;
     uint32_t soul_years; /* +0x0a: the residents' SOUL-years (0x459fa3) */
     uint8_t lock;        /* +0x0e: SIM_ZONE_LOCKED; the low 7 bits are always set */
-    uint8_t temp_focus;  /* +0x0f: funding focus on temporary SOULs, 0..255 */
-    uint8_t perm_focus;  /* +0x10: the rest (-temp_focus) */
+    uint8_t perm_focus;  /* +0x0f: funding focus on permanent SOULs, 0..255 */
+    uint8_t temp_focus;  /* +0x10: the rest (-perm_focus) */
     uint8_t exit_rate;   /* +0x11: residents' departure rate (0x45f382) */
 } SimCellZone;
 
@@ -282,7 +282,7 @@ typedef struct SimCellSiphon {
     uint32_t network_charge; /* +0x05: the network's total, on the cell its fill started from */
 } SimCellSiphon;
 
-/* set 30: Limbo structures, filled from the siphon pool (0x42dd50) */
+/* set 30: Limbo structures, filled from the realm's Limbo pool (0x42dd50) */
 typedef struct SimCellLimbo {
     uint8_t flags;
     uint32_t souls;      /* +0x01: SOULs held, put back on a road (0x460b16) */
@@ -356,16 +356,15 @@ typedef struct PlaneStatRow {
 
 /* SOULs and capacity per zone kind. Realm +0x7f3c (kept by realm.c and
  * economy.c), GraphSummary +0x068 (the Population Graph). The graphs add
- * temp2 to temp and perm2 to perm and label the first PERMANENT and the
- * second TEMPORARY, the opposite of the port's perm/temp naming of the sim
- * cell counts (game/realm.h: +2 perm, +6 temp). */
+ * perm2 to perm and temp2 to temp and label them PERMANENT and TEMPORARY
+ * (dark and light). */
 typedef struct RealmZoneTotals {
-    /* +0x00: SOULs per zone kind of the sim +6 counts (realm_temp_add);
-     * kind 7 lands in temp2[0] like the original */
-    uint32_t temp[7];
-    uint32_t temp2[7];         /* +0x1c: only loaded, saved and copied by the game */
-    uint32_t perm[7];          /* +0x38: the sim +2 counts (realm_perm_add); kind 7 in perm2[0] */
-    uint32_t perm2[7];         /* +0x54: only loaded, saved and copied by the game */
+    /* +0x00: SOULs per zone kind of the sim +6 counts (realm_perm_add);
+     * kind 7 lands in perm2[0] like the original */
+    uint32_t perm[7];
+    uint32_t perm2[7];         /* +0x1c: only loaded, saved and copied by the game */
+    uint32_t temp[7];          /* +0x38: the sim +2 counts (realm_temp_add); kind 7 in temp2[0] */
+    uint32_t temp2[7];         /* +0x54: only loaded, saved and copied by the game */
     uint32_t capacity[8];      /* +0x70: capacity per zone kind ([7] special structures) */
     uint32_t idle_capacity[8]; /* +0x90: of it in shaded (frozen / abandoned) buildings; ver > 7179 */
 } RealmZoneTotals;
@@ -380,8 +379,8 @@ enum {
     JOBS_SET29,
     JOBS_SET19,     /* banks */
     JOBS_SET8,
-    JOBS_SET13,     /* ports/gates */
-    JOBS_SET30,     /* siphons */
+    JOBS_SET13,     /* gates */
+    JOBS_SET30,     /* Limbos */
     JOBS_KINDS
 };
 
@@ -401,7 +400,7 @@ typedef struct RealmLabor {
 
 /* Indexes of RealmFacilities' arrays (the Structures Graph's columns). */
 enum {
-    FAC_SET13 = 0, /* GATES: ports/gates */
+    FAC_SET13 = 0, /* GATES */
     FAC_SET17,     /* STATIONS: Karma stations */
     FAC_SET7,      /* TOPIAS: set 7, the training capacity */
     FAC_SET9,      /* PORTS: set 9 */
@@ -425,16 +424,16 @@ typedef struct PlaneStats {
     PlaneStatHist hist_b[112];        /* +0x3bf0 */
     uint32_t residents_by_belief[16]; /* +0x77e0: residents per belief type */
     uint32_t residents_by_kind[16];   /* +0x7820: residents per zone kind (7 used) */
-    /* +0x7860: the realm's ports/gates (tile set 13 origin cells), n_ports
+    /* +0x7860: the realm's gates (tile set 13 origin cells), n_gates
      * used; walked by 0x46114f, 0x446829, 0x447e8f. */
-    CellXY ports[50];
+    CellXY gates[50];
     /* +0x78c4: the realm's set-9 structures (the Structures Graph's PORTS;
      * boats sail and SOULs ride between them: karma_year, souls.c
      * take_portal). The original's list is CellXY[128] with the count in
-     * the first byte: set9[i - 1] is its entry i. */
-    uint8_t n_set9;
+     * the first byte: ports[i - 1] is its entry i. */
+    uint8_t n_ports;
     uint8_t unk_78c5;
-    CellXY set9[127];                 /* +0x78c6 */
+    CellXY ports[127];                 /* +0x78c6 */
     CellXY banks[20];                 /* +0x79c4: set-19 origin cells, n_banks used; ver > 7109 */
     uint32_t unk_79ec[7];
     PlaneStatRow ledger[16];          /* +0x7a08: SOULs in transit per category (game/souls.h) */
@@ -445,10 +444,10 @@ typedef struct PlaneStats {
     uint32_t on_roads;                /* +0x7ea8: SOULs in groups on the roads */
     uint32_t on_roads_by_cat[16];     /* +0x7eac: per category */
     uint32_t unk_7eec;
-    uint32_t siphoned_by_cat[16];     /* +0x7ef0: SOULs waiting in the siphons per category */
-    /* +0x7f30, +0x7f34, +0x7f38: siphons (set 30) built, their capacity,
-     * SOULs held (the siphon pool) */
-    uint32_t n_siphons, siphon_capacity, siphoned;
+    uint32_t limbo_by_cat[16];     /* +0x7ef0: SOULs waiting in the Limbos per category */
+    /* +0x7f30, +0x7f34, +0x7f38: Limbos (set 30) built, their capacity,
+     * SOULs held (the Limbo pool) */
+    uint32_t n_limbos, limbo_capacity, in_limbo;
     RealmZoneTotals zones;            /* +0x7f3c */
     uint32_t population;              /* +0x7fec: SOULs in the realm (status bar, 0x447243) */
     uint32_t imported;                /* +0x7ff0: jobs not filled by trained workers */
@@ -456,8 +455,8 @@ typedef struct PlaneStats {
     /* +0x8034, +0x8038, +0x803c, +0x8040: wage rates (Macromanager
      * funding; new game 1, 4, 2, 0), see game/economy.h */
     uint32_t rate_a, rate_b, rate_c, rate_d;
-    uint8_t n_ports;                  /* +0x8044: entries used in ports[] (= set-13 cells) */
-    uint8_t port_cursor;              /* +0x8045: last ports[] entry souls_gate_spawn used (round robin) */
+    uint8_t n_gates;                  /* +0x8044: entries used in gates[] (= set-13 cells) */
+    uint8_t gate_cursor;              /* +0x8045: last gates[] entry souls_gate_spawn used (round robin) */
     uint8_t cost_level;               /* +0x8046: building cost level 1..100 (realm_tile_costs_update) */
     uint32_t bank_capacity;           /* +0x8047: summed capacity of the banks */
     uint32_t n_banks;                 /* +0x804b: entries used in banks[] */
@@ -481,7 +480,7 @@ typedef struct PlaneStats {
      * realms' population for its "SOULs:" total; set-5 cells drain into it
      * (0x4606cf bignum_sub). */
     Bignum souls;
-    /* +0x8105, +0x8107, +0x8109: unhappy zone buildings by reason (perm/temp
+    /* +0x8105, +0x8107, +0x8109: unhappy zone buildings by reason (temp/perm
      * mix, vibes, neighbours; realm_score_*); ver > 6999 */
     uint16_t unhappy_mix, unhappy_vibes, unhappy_neighbours;
     /* +0x810b, +0x810f, +0x8113, +0x8117 (ver > 7010): SOULs arrived
@@ -689,9 +688,8 @@ typedef struct SoulTracker {
     uint8_t origin_x, origin_y; /* +0x04, +0x05: its building's origin */
     uint8_t walker_x, walker_y; /* +0x06, +0x07: walker position */
     uint32_t seed;              /* +0x08: name, face, life story */
-    /* +0x0c: temporary resident, else permanent (the Soulview's labels say
-     * the opposite, as in the original) */
-    uint32_t temporary;
+    /* +0x0c: permanent resident, else temporary */
+    uint32_t permanent;
     uint8_t plane;              /* +0x10 */
     uint8_t zone_kind;          /* +0x11 */
     uint8_t belief;             /* +0x12: planet belief 0..15 */
@@ -745,8 +743,8 @@ typedef struct GameState {
     uint32_t unk_5b2f54;
     uint8_t unk_5b2f58, unk_630426, unk_5fa61d, unk_57e067;
     uint32_t unk_6265a0, unk_57e020;
-    uint32_t souls_temp;                /* 0x57e1b4: temporary SOULs in both realms (realm.h) */
-    uint32_t souls_perm;                /* 0x5bb114: permanent SOULs in both realms */
+    uint32_t souls_perm;                /* 0x57e1b4: permanent SOULs in both realms (realm.h) */
+    uint32_t souls_temp;                /* 0x5bb114: temporary SOULs in both realms */
     uint32_t unk_5f7464;
     uint32_t planet_cursor;             /* 0x630434: sector scan of phases 20/30 */
     uint8_t unk_593254, unk_5b2f60;

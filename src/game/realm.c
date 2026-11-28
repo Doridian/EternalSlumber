@@ -250,10 +250,10 @@ void realm_set29_year(void)
 
 /* ---- Population of buildings ----------------------------------------------------- */
 
-/* the cell's temporary or permanent SOULs (zones and their parts) */
-static uint32_t cell_souls(const SimCell *c, bool temp) { return temp ? c->zone.temp : c->zone.perm; }
+/* the cell's permanent or temporary SOULs (zones and their parts) */
+static uint32_t cell_souls(const SimCell *c, bool perm) { return perm ? c->zone.perm : c->zone.temp; }
 
-static uint32_t building_sum(int x, int y, bool temp)
+static uint32_t building_sum(int x, int y, bool perm)
 {
     uint8_t bx = (uint8_t)x, by = (uint8_t)y;
     if (mc_set(bx, by) == 0) {
@@ -262,23 +262,23 @@ static uint32_t building_sum(int x, int y, bool temp)
     }
     unsigned e = mc_entry(bx, by);
     if (e < 0x5b)
-        return cell_souls(sc(bx, by), temp);
+        return cell_souls(sc(bx, by), perm);
     unsigned n = (unsigned)tile_index_footprint(e) & 0xff;
     if (n == 1)
-        return cell_souls(sc(bx, by), temp);
+        return cell_souls(sc(bx, by), perm);
     uint32_t sum = 0;
     for (unsigned cx = bx; cx < (unsigned)bx + n; cx++)
         for (int cy = by; (int)by - (int)n < cy; cy--)
-            sum += cell_souls(sc((uint8_t)cx, (uint8_t)cy), temp);
+            sum += cell_souls(sc((uint8_t)cx, (uint8_t)cy), perm);
     return sum;
 }
 
 /* 0x431ca0 */
-uint32_t realm_building_perm(int x, int y) { return building_sum(x, y, false); }
+uint32_t realm_building_temp(int x, int y) { return building_sum(x, y, false); }
 /* 0x431ebf */
-uint32_t realm_building_temp(int x, int y) { return building_sum(x, y, true); }
+uint32_t realm_building_perm(int x, int y) { return building_sum(x, y, true); }
 /* 0x4320de */
-uint32_t realm_building_pop(int x, int y) { return realm_building_perm(x, y) + realm_building_temp(x, y); }
+uint32_t realm_building_pop(int x, int y) { return realm_building_temp(x, y) + realm_building_perm(x, y); }
 
 /* 0x432112 */
 uint32_t realm_building_years_per_soul(int x, int y)
@@ -288,83 +288,83 @@ uint32_t realm_building_years_per_soul(int x, int y)
 }
 
 /* The per-kind totals: kind 7 lands in the next array like the original. */
-static uint32_t *kind_total(PlaneStats *r, bool temp, int kind)
+static uint32_t *kind_total(PlaneStats *r, bool perm, int kind)
 {
     if ((int8_t)kind == -1)
         return NULL;
     int k = (int8_t)kind;
     if (k < 0 || k > 7)
         return NULL;
-    if (!temp)
-        return k < 7 ? &r->zones.perm[k] : &r->zones.perm2[0];
-    return k < 7 ? &r->zones.temp[k] : &r->zones.temp2[0];
+    if (!perm)
+        return k < 7 ? &r->zones.temp[k] : &r->zones.temp2[0];
+    return k < 7 ? &r->zones.perm[k] : &r->zones.perm2[0];
 }
 
-static void pop_add(int x, int y, uint32_t n, int kind, bool temp)
+static void pop_add(int x, int y, uint32_t n, int kind, bool perm)
 {
     SimCell *c = sc_ptr((uint8_t)x, (uint8_t)y);
     if (c) {
-        if (temp)
-            c->zone.temp += n;
-        else
+        if (perm)
             c->zone.perm += n;
+        else
+            c->zone.temp += n;
     }
     PlaneStats *r = realm_cur();
-    if (!temp)
-        g_state.souls_perm += n;
-    else
+    if (!perm)
         g_state.souls_temp += n;
+    else
+        g_state.souls_perm += n;
     r->population += n;
-    uint32_t *k = kind_total(r, temp, kind);
+    uint32_t *k = kind_total(r, perm, kind);
     if (k)
         *k += n;
 }
 
-static void pop_sub(int x, int y, uint32_t n, int kind, bool temp)
+static void pop_sub(int x, int y, uint32_t n, int kind, bool perm)
 {
     PlaneStats *r = realm_cur();
     if (r->population < n)
         n = r->population;
     SimCell *c = sc_ptr((uint8_t)x, (uint8_t)y);
-    uint32_t have = c ? cell_souls(c, temp) : 0;
+    uint32_t have = c ? cell_souls(c, perm) : 0;
     if (have < n)
         n = have;
     if (c) {
-        if (temp)
-            c->zone.temp = have - n;
-        else
+        if (perm)
             c->zone.perm = have - n;
+        else
+            c->zone.temp = have - n;
     }
-    if (!temp)
-        g_state.souls_perm -= n;
-    else
+    if (!perm)
         g_state.souls_temp -= n;
+    else
+        g_state.souls_perm -= n;
     r->population -= n;
-    uint32_t *k = kind_total(r, temp, kind);
+    uint32_t *k = kind_total(r, perm, kind);
     if (k)
         *k = n < *k ? *k - n : 0;
 }
 
 /* 0x4324c0 */
-void realm_perm_add(int x, int y, uint32_t n, int special, int kind)
+void realm_temp_add(int x, int y, uint32_t n, int special, int kind)
 {
     (void)special;
     pop_add(x, y, n, kind, false);
 }
 /* 0x43258b */
-void realm_temp_add(int x, int y, uint32_t n, int special, int kind)
+void realm_perm_add(int x, int y, uint32_t n, int special, int kind)
 {
     (void)special;
     pop_add(x, y, n, kind, true);
 }
 /* 0x43217a */
-void realm_perm_sub(int x, int y, uint32_t n, int special, int kind)
+void realm_temp_sub(int x, int y, uint32_t n, int special, int kind)
 {
     (void)special;
     pop_sub(x, y, n, kind, false);
 }
 /* 0x43231d */
-void realm_temp_sub(int x, int y, uint32_t n, int special, int kind)
+void realm_perm_sub(int x, int y, uint32_t n, int special, int kind)
 {
     (void)special;
     pop_sub(x, y, n, kind, true);
@@ -554,11 +554,11 @@ int realm_score_vibes(int x, int y)
 int realm_score_mix(int x, int y)
 {
     uint32_t pop = realm_building_pop(x, y);
-    uint32_t temp = realm_building_temp(x, y);
-    (void)realm_building_perm(x, y);
+    uint32_t perm = realm_building_perm(x, y);
+    (void)realm_building_temp(x, y);
     if (pop == 0)
         return 0;
-    int32_t diff = (int32_t)((uint32_t)sc((uint8_t)x, (uint8_t)y)->zone.temp_focus - (uint32_t)(temp * 0xffu) / pop);
+    int32_t diff = (int32_t)((uint32_t)sc((uint8_t)x, (uint8_t)y)->zone.perm_focus - (uint32_t)(perm * 0xffu) / pop);
     int d = diff < 0 ? (diff == INT32_MIN ? INT32_MIN : -diff) : diff;
     int s = d < 8 ? 7 : d < 0x12 ? 6 : d < 0x21 ? 5 : d < 0x35 ? 4 : d < 0x4e ? 3 : d < 0x80 ? 2 : 1;
     if (s > 5)
@@ -714,14 +714,14 @@ static bool merge_ok(unsigned entry, unsigned e2, unsigned f, unsigned cur, unsi
 /* 0x43bac3: (x, y) becomes a part of the building with origin (ox, oy) */
 static void make_part(int x, int y, int ox, int oy)
 {
-    uint32_t perm = sim_perm(x, y), temp = sim_temp(x, y);
+    uint32_t temp = sim_temp(x, y), perm = sim_perm(x, y);
     cell_set_tileset(x, y, 0);
     SimCell *s = sim_cell(x, y);
     s->part.origin_x = (uint8_t)ox;
     s->part.origin_y = (uint8_t)oy;
     cell_set_index(x, y, (uint8_t)(((oy - y) * 16 - ox) + x));
-    s->part.perm = perm;
     s->part.temp = temp;
+    s->part.perm = perm;
 }
 
 /* 0x43bbe7 */
@@ -776,12 +776,12 @@ void realm_building_replace(int x, int y, unsigned set, unsigned entry, unsigned
                 if (entry < 0x5b) {
                     sim_set_zone_kind((int)lx, ly, kind);
                     if (y != ly || x != (int)lx) {
-                        uint32_t p = sim_perm((int)lx, ly), t = sim_temp((int)lx, ly);
+                        uint32_t t = sim_temp((int)lx, ly), p = sim_perm((int)lx, ly);
                         SimCell *o = sim_cell(x, y);
-                        o->zone.perm += p;
                         o->zone.temp += t;
-                        sim_cell((int)lx, ly)->zone.perm = 0;
+                        o->zone.perm += p;
                         sim_cell((int)lx, ly)->zone.temp = 0;
+                        sim_cell((int)lx, ly)->zone.perm = 0;
                     }
                 }
             }
@@ -1027,12 +1027,12 @@ void realm_specials_dedupe(void)
                     for (;;) {
                         unsigned k2 = sim_zone_kind(dx, dy);
                         if (k2 == k || k2 == 7) {
-                            uint32_t p = sim_perm(sx, sy), t = sim_temp(sx, sy);
+                            uint32_t t = sim_temp(sx, sy), p = sim_perm(sx, sy);
                             SimCell *d = sim_cell(dx, dy);
-                            d->zone.perm += p;
                             d->zone.temp += t;
-                            sim_cell(sx, sy)->zone.perm = 0;
+                            d->zone.perm += p;
                             sim_cell(sx, sy)->zone.temp = 0;
+                            sim_cell(sx, sy)->zone.perm = 0;
                             moved = true;
                         }
                         if (dx + 1 < (int)n + x) {
@@ -1345,7 +1345,7 @@ void realm_souls_from_planet(int sx, int sy, int type, uint32_t count, uint32_t 
     }
 }
 
-/* ---- Workers and ports ---------------------------------------------------------------- */
+/* ---- Workers and gates ---------------------------------------------------------------- */
 
 static bool overflow_set(unsigned s)
 {
@@ -1453,11 +1453,11 @@ void realm_worker_overflow(int from, int to)
 }
 
 /* 0x446829 */
-void realm_ports_year(void)
+void realm_gates_year(void)
 {
     PlaneStats *r = realm_cur();
-    for (int i = 0; i < (int8_t)r->n_ports && i < 50; i++) {
-        uint8_t x = r->ports[i].x, y = r->ports[i].y;
+    for (int i = 0; i < (int8_t)r->n_gates && i < 50; i++) {
+        uint8_t x = r->gates[i].x, y = r->gates[i].y;
         SimCell *c = sc_w(x, y);
         c->gate.souls_last = c->gate.souls;
         c->gate.souls = 0;
@@ -1468,8 +1468,8 @@ void realm_ports_year(void)
 void realm_ports_animate(void)
 {
     PlaneStats *r = realm_cur();
-    for (int i = 0; i < (int8_t)r->n_ports && i < 50; i++) {
-        int8_t x = (int8_t)r->ports[i].x, y = (int8_t)r->ports[i].y;
+    for (int i = 0; i < (int8_t)r->n_gates && i < 50; i++) {
+        int8_t x = (int8_t)r->gates[i].x, y = (int8_t)r->gates[i].y;
         uint32_t traffic = sc(x, y)->gate.souls;
         uint32_t c = mc(x, y);
         unsigned e = (c >> 16) & 0x7f;
@@ -1488,12 +1488,12 @@ void realm_ports_animate(void)
     }
 }
 
-/* 0x42dcdf siphon_gauge_fill: 255 - 9 * (last fill / capacity), 246..255 */
+/* 0x42dcdf limbo_gauge_fill: 255 - 9 * (last fill / capacity), 246..255 */
 static uint8_t gauge_fill(const SimCell *c, unsigned e)
 {
     return (uint8_t)(0xff - (uint8_t)mul_div_clamp(c->limbo.souls_last, g_tables.set30[e].capacity, 9));
 }
-/* 0x42dc42 siphon_gauge_total: 10 - 9 * (room left before the served
+/* 0x42dc42 limbo_gauge_total: 10 - 9 * (room left before the served
  * total bursts it, 42 x capacity), 1..9 */
 static uint8_t gauge_total(const SimCell *c, unsigned e)
 {
@@ -1505,7 +1505,7 @@ static uint8_t gauge_total(const SimCell *c, unsigned e)
     return b > 8 ? 9 : b;
 }
 
-bool realm_siphon_gauges(const SimCell *sim, int x, int y, unsigned e, uint8_t *fill, uint8_t *total)
+bool realm_limbo_gauges(const SimCell *sim, int x, int y, unsigned e, uint8_t *fill, uint8_t *total)
 {
     if (!sim || x < 0 || x >= GS_MAP_W || y < 0 || y >= GS_MAP_H || e >= 3)
         return false; /* past the table (the original reads other globals) */
@@ -1515,7 +1515,7 @@ bool realm_siphon_gauges(const SimCell *sim, int x, int y, unsigned e, uint8_t *
     return true;
 }
 
-bool realm_siphon_meter(void *ctx, const MapView *v, int x, int y, int index0, uint8_t *lo, uint8_t *hi)
+bool realm_limbo_meter(void *ctx, const MapView *v, int x, int y, int index0, uint8_t *lo, uint8_t *hi)
 {
     GameState *gs = ctx ? ctx : &g_state;
     const SimCell *sim;
@@ -1525,13 +1525,13 @@ bool realm_siphon_meter(void *ctx, const MapView *v, int x, int y, int index0, u
         sim = g_world.sim; /* the middle plane leaves it on the last realm */
     else
         return false;
-    return index0 >= 0 && realm_siphon_gauges(sim, x, y, (unsigned)index0, hi, lo);
+    return index0 >= 0 && realm_limbo_gauges(sim, x, y, (unsigned)index0, hi, lo);
 }
 
 /* 0x42dd50 */
-void realm_siphons_fill(void)
+void realm_limbos_fill(void)
 {
-    uint32_t pool = realm_cur()->siphoned;
+    uint32_t pool = realm_cur()->in_limbo;
     for (int x = 0; x < 100; x++)
         for (int y = 0; y < 100; y++) {
             if (mc_set(x, y) != 0x1e)
@@ -1540,7 +1540,7 @@ void realm_siphons_fill(void)
             if (e >= 3)
                 continue; /* past the table (the original reads other globals) */
             uint8_t g1, g2, n1, n2;
-            realm_siphon_gauges(g_world.sim, x, y, e, &g1, &g2);
+            realm_limbo_gauges(g_world.sim, x, y, e, &g1, &g2);
             uint32_t take = g_tables.set30[e].capacity;
             if (pool <= take)
                 take = pool;
@@ -1549,7 +1549,7 @@ void realm_siphons_fill(void)
             c->limbo.souls_last = take;
             c->limbo.served += take;
             pool -= take;
-            realm_siphon_gauges(g_world.sim, x, y, e, &n1, &n2);
+            realm_limbo_gauges(g_world.sim, x, y, e, &n1, &n2);
             if (n1 != g1 || n2 != g2)
                 redraw(x, y, g_tables.set30[e].size, 0, 0, 0, 1);
         }

@@ -75,7 +75,7 @@ void karma_trains_tick(void);
 void karma_rail_check(void);
 /* 0x435f3d: the realm's yearly boat (not Karma, but in this range): 1 in
  * 7, a boat (map object of set 2) puts out from a random port (tile set 9,
- * the realm's list set9[], n_set9 used) facing open water, on
+ * the realm's list ports[], n_ports used) facing open water, on
  * the current realm (phase 80, per realm). It sails until it meets another
  * port or the coast (karma_boat_step). */
 void karma_year(void);

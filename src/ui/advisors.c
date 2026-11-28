@@ -358,7 +358,7 @@ static void evaluate_realm(int plane, uint32_t *total)
              bignum_less(g_state.pennies, (int32_t)((g_state.unk_5f7ed4 - g_state.unk_5fa5f4) * 20)))
         add_issue(r, 135);
 
-    if (r->n_ports == 0) {
+    if (r->n_gates == 0) {
         add_issue(r, 20);
         return;
     }
@@ -375,7 +375,7 @@ static void evaluate_realm(int plane, uint32_t *total)
                 continue;
             lost += r->lost_by_cat[k];
             if (r->lost_at_ports == 0 && r->zones.capacity[k] != 0 &&
-                mul_div_clamp(r->zones.perm[k] + r->zones.temp[k] + r->lost_by_cat[k], r->zones.capacity[k], 100) < 99)
+                mul_div_clamp(r->zones.temp[k] + r->zones.perm[k] + r->lost_by_cat[k], r->zones.capacity[k], 100) < 99)
                 add_issue(r, 80);
         }
         if (r->lost_by_cat[15] != 0) {
@@ -413,7 +413,7 @@ static void evaluate_realm(int plane, uint32_t *total)
         add_issue(r, plane == GS_PLANE_HEAVEN ? 175 : 180);
     if (r->lost_at_ports != 0)
         add_issue(r, 95);
-    if (r->siphon_capacity != 0 && mul_div_clamp(r->siphoned, r->siphon_capacity, 100) > 90)
+    if (r->limbo_capacity != 0 && mul_div_clamp(r->in_limbo, r->limbo_capacity, 100) > 90)
         add_issue(r, 105);
     if (r->lost_by_cat[14] != 0) {
         if (r->station_unlinked != 0)

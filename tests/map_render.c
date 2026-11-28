@@ -13,7 +13,7 @@
  *   sets/<res>_z<zoom>.png  every entry of every set at 2x (z-1), 1:1, 1:2, 1:4
  *   effects.png            one small map per effect (rows: 2x, z0, z1, z2)
  *   synth_*.png            a synthetic map of zones, buildings and roads
- *   siphons_z0.png         set-30 siphons at four fill levels (meter gauges;
+ *   limbos_z0.png          set-30 Limbos at four fill levels (meter gauges;
  *                          the gauge values are self-checked too)
  *   <save>_*.png           the three planes of each ALSV savegame
  *   <save>_objects*.png    the same with trains and boats running (map
@@ -179,13 +179,13 @@ static void check(int ok, const char *what)
     }
 }
 
-/* the state the set-30 meter reads (realm_siphon_meter; NULL: g_state) */
+/* the state the set-30 meter reads (realm_limbo_meter; NULL: g_state) */
 static GameState *g_meter_state;
 
 static void view_init(MapView *v, GfxSurface *s, int zoom, int mag)
 {
     memset(v, 0, sizeof *v);
-    v->meter = realm_siphon_meter;
+    v->meter = realm_limbo_meter;
     v->meter_ctx = g_meter_state;
     v->width = v->height = 100;
     v->cell_w = 32;
@@ -759,14 +759,14 @@ static void render_save(const char *path)
     savegame_free(&gs);
 }
 
-/* --- set-30 meters (game/realm.c realm_siphon_meter) ------------------------
+/* --- set-30 meters (game/realm.c realm_limbo_meter) ------------------------
  *
- * The shipped saves have no siphons, so this stamps each siphon entry into
+ * The shipped saves have no Limbos, so this stamps each Limbo entry into
  * an empty Heaven at four fill levels (sim +5 intake against the capacity,
  * +9 store against 42 x capacity: none, a third, two thirds, full) plus one
  * with its origin in column 0, which the renderer draws without a meter
  * (tile_draw only asks for one when the origin x is > 0). */
-static void siphon_sheet(void)
+static void limbo_sheet(void)
 {
     static GameState gs;
     memset(&gs, 0, sizeof gs);
@@ -793,26 +793,26 @@ static void siphon_sheet(void)
             c->limbo.souls_last = (uint32_t)((uint64_t)cap * (uint32_t)k / 3);
             c->limbo.served = (uint32_t)((uint64_t)cap * 42 * (uint32_t)k / 3);
             uint8_t lo = 0, hi = 0;
-            bool m = realm_siphon_meter(&gs, &v, x0, y0, (int)e, &lo, &hi);
+            bool m = realm_limbo_meter(&gs, &v, x0, y0, (int)e, &lo, &hi);
             if (!m || lo != (k == 3 ? 9 : 1 + 3 * k) || hi != 0xff - 3 * k) {
-                fprintf(stderr, "siphon %u level %d: meter %d lo %u hi %u\n", e, k, m, lo, hi);
+                fprintf(stderr, "Limbo %u level %d: meter %d lo %u hi %u\n", e, k, m, lo, hi);
                 g_failures++;
             }
             placed++;
         }
     stamp(&v, cells, 0, 3, 30, 1, 0); /* origin in column 0: no meter */
-    printf("siphons: %d stamped (+1 in column 0)\n", placed);
+    printf("Limbos: %d stamped (+1 in column 0)\n", placed);
     int mx = 13, my = 13, sx = (mx - my + 99) * 16, sy = (mx + my) * 8;
     v.origin_x = -(sx - 800);
     v.origin_y = -sy + 600;
     GfxRect b = {0, 1599, 0, 999};
     map_view_draw(s, &v, &b);
-    save(s, "siphons_z0.png");
+    save(s, "limbos_z0.png");
     if (getenv("NOMETER")) {
         fill(s, 0x13); /* the game's backdrop: a gauge's empty part is see-through */
         v.meter = NULL;
         map_view_draw(s, &v, &b);
-        save(s, "siphons_nometer_z0.png");
+        save(s, "limbos_nometer_z0.png");
     }
     gfx_surface_destroy(s);
 }
@@ -1056,7 +1056,7 @@ int main(int argc, char **argv)
         effects_sheet();
         synthetic_map();
     }
-    siphon_sheet();
+    limbo_sheet();
     for (int i = 4; i < argc; i++)
         render_save(argv[i]);
     bool planet = planet_tables_load();
