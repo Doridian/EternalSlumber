@@ -4,7 +4,7 @@
  * rest are loaded from the bundle on first use (the game preloads 500 and
  * 501). Text is drawn straight into an 8-bit surface.
  *
- * Font data (offsets from the start of the resource):
+ * Font data (offsets from the start of the resource; FONT_* in font.c):
  *   +0x06  colormap: palette index for each pixel value (0 = transparent)
  *   +0x15  bits per pixel (1, 2, 4 or 8)
  *   +0x16  line height

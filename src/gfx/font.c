@@ -12,6 +12,23 @@
 
 #define FONT_BUILTIN_VA 0x673a10u /* font_builtin */
 
+/* The font resource (font.h), read where it lies; the colormap is changed
+ * in place, as in the original. */
+enum {
+    FONT_COLORMAP = 0x06, /* palette index for each pixel value */
+    FONT_BPP = 0x15,      /* bits per pixel; glyph offsets count from here */
+    FONT_HEIGHT = 0x16,   /* line height */
+    FONT_GLYPHS = 0x19,   /* 256 x u32 glyph offsets */
+    FONT_HEADER_SIZE = FONT_GLYPHS + 256 * 4,
+};
+
+/* A glyph's 4-byte header and its pixels. */
+typedef struct {
+    uint8_t width, height;
+    int8_t x_off, y_off;
+    const uint8_t *bits; /* MSB first, rows packed without padding */
+} FontGlyph;
+
 typedef struct {
     uint32_t id;         /* 0x5485a8[] */
     const uint8_t *data; /* 0x5485d0[] */
@@ -31,18 +48,24 @@ static uint32_t rd32(const uint8_t *p)
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-/* Glyph of `ch` in font `f`, or NULL if it points outside the data. */
-static const uint8_t *glyph_of(const uint8_t *f, uint32_t size, uint8_t ch)
+/* Glyph `ch` of font data `f`; false if it points outside the data. */
+static bool glyph_of(const uint8_t *f, uint32_t size, uint8_t ch, FontGlyph *out)
 {
-    if (!f || size < 0x19 + 256 * 4)
-        return NULL;
-    uint32_t off = rd32(f + 0x19 + (uint32_t)ch * 4);
-    if (off > size - 0x15 - 4)
-        return NULL;
-    return f + 0x15 + off;
+    if (!f || size < FONT_HEADER_SIZE)
+        return false;
+    uint32_t off = rd32(f + FONT_GLYPHS + (uint32_t)ch * 4);
+    if (off > size - FONT_BPP - 4)
+        return false;
+    const uint8_t *g = f + FONT_BPP + off;
+    *out = (FontGlyph){g[0], g[1], (int8_t)g[2], (int8_t)g[3], g + 4};
+    return true;
 }
 
-static const uint8_t *glyph(uint8_t ch) { return glyph_of(g_cur, g_cur_size, ch); }
+static bool glyph(uint8_t ch, FontGlyph *out) { return glyph_of(g_cur, g_cur_size, ch, out); }
+
+static uint8_t *colormap(const uint8_t *f) { return (uint8_t *)f + FONT_COLORMAP; }
+static unsigned font_bpp(const uint8_t *f) { return f[FONT_BPP]; }
+static int line_height(const uint8_t *f) { return f[FONT_HEIGHT]; }
 
 /* 0x4cdcbf rc_load_resource: the whole resource in a heap block. */
 static uint8_t *load_resource(uint32_t id, uint32_t *size)
@@ -174,7 +197,7 @@ void gfx_font_set_colors(uint32_t id, unsigned first, unsigned count, const unsi
     const FontSlot *f = font_by_id(id, &tmp);
     if (!f)
         return;
-    uint8_t *map = (uint8_t *)f->data + 6;
+    uint8_t *map = colormap(f->data);
     for (unsigned i = 0; i < count; i++)
         if (colors[i] < 0x100)
             map[first + i] = (uint8_t)colors[i];
@@ -187,11 +210,11 @@ unsigned gfx_font_get_colormap(uint32_t id, unsigned n, uint8_t *out)
     const FontSlot *f = out ? font_by_id(id, &tmp) : NULL;
     if (!f)
         return out ? 0 : n;
-    unsigned limit = 1u << ((f->data[0x15] - 1) & 0x1f);
+    unsigned limit = 1u << ((font_bpp(f->data) - 1) & 0x1f);
     if (limit > 16)
         limit = 16;
     for (unsigned i = 0; i < n && i < limit; i++)
-        out[i] = f->data[6 + i];
+        out[i] = colormap(f->data)[i];
     return limit;
 }
 
@@ -202,11 +225,11 @@ void gfx_font_set_colormap(uint32_t id, unsigned n, const uint8_t *in)
     const FontSlot *f = in ? font_by_id(id, &tmp) : NULL;
     if (!f)
         return;
-    unsigned limit = 1u << ((f->data[0x15] - 1) & 0x1f);
+    unsigned limit = 1u << ((font_bpp(f->data) - 1) & 0x1f);
     if (limit > 16)
         limit = 16;
     for (unsigned i = 0; i < n && i < limit; i++)
-        ((uint8_t *)f->data)[6 + i] = in[i];
+        colormap(f->data)[i] = in[i];
 }
 
 /* 0x4d0361 */
@@ -219,8 +242,8 @@ int gfx_font_char_width(uint8_t ch)
     case 9:
         return 8;
     default: {
-        const uint8_t *g = glyph(ch);
-        return g ? g[0] : 0;
+        FontGlyph g;
+        return glyph(ch, &g) ? g.width : 0;
     }
     }
 }
@@ -228,8 +251,8 @@ int gfx_font_char_width(uint8_t ch)
 /* 0x4d041f */
 int gfx_font_char_height(uint8_t ch)
 {
-    const uint8_t *g = glyph(ch);
-    return g ? g[1] : 0;
+    FontGlyph g;
+    return glyph(ch, &g) ? g.height : 0;
 }
 
 /* 0x4d045e */
@@ -237,11 +260,12 @@ int gfx_font_text_width(const char *str)
 {
     int w = 0;
     for (const uint8_t *p = (const uint8_t *)str; p && *p; p++) {
-        const uint8_t *g = glyph(*p);
+        FontGlyph g;
+        bool have = glyph(*p, &g);
         if (*p == 9)
             w += 8;
-        else if (*p != '&' && g)
-            w += g[0] + (int8_t)g[2];
+        else if (*p != '&' && have)
+            w += g.width + g.x_off;
     }
     return w;
 }
@@ -251,7 +275,7 @@ int gfx_font_height(uint32_t id)
 {
     FontSlot tmp;
     const FontSlot *f = font_by_id(id, &tmp);
-    return f ? f->data[0x16] : 0;
+    return f ? line_height(f->data) : 0;
 }
 
 /* 0x4cf56e. The original computes the bit offset of the first unclipped
@@ -263,10 +287,10 @@ int gfx_font_draw_char(GfxSurface *s, uint8_t ch, int x, int y, const GfxRect *c
     s = gfx_target(s);
     if (!s->pixels)
         return 0;
-    const uint8_t *g = glyph(ch);
-    if (!g)
+    FontGlyph g;
+    if (!glyph(ch, &g))
         return 0;
-    unsigned bpp = g_cur[0x15];
+    unsigned bpp = font_bpp(g_cur);
     if (bpp == 0 || bpp > 8)
         return 0;
     int cl, ct, cw, ch_;
@@ -281,10 +305,10 @@ int gfx_font_draw_char(GfxSurface *s, uint8_t ch, int x, int y, const GfxRect *c
         cw = s->stride;
         ch_ = s->height;
     }
-    int gx = x + (int8_t)g[2], gy = y + (int8_t)g[3];
-    int gw = g[0], gh = g[1], vis_w = gw;
+    int gx = x + g.x_off, gy = y + g.y_off;
+    int gw = g.width, gh = g.height, vis_w = gw;
     int ul_x0 = gx + 1, ul_x1 = gx + gw - 1, ul_y = gy + gh + 1;
-    const uint8_t *bits = g + 4;
+    const uint8_t *bits = g.bits;
     uint32_t avail = (uint32_t)(g_cur + g_cur_size - bits);
     if (gx <= cl + cw && gy <= ct + ch_ && cl - gw < gx && ct - gh < gy) {
         uint32_t bit = 0;
@@ -316,7 +340,7 @@ int gfx_font_draw_char(GfxSurface *s, uint8_t ch, int x, int y, const GfxRect *c
                 unsigned v = bits[bit / 8] >> (8 - bpp - bit % 8) & mask;
                 int px = gx + i;
                 if (v && py >= 0 && py < s->height && px >= 0 && px < s->stride)
-                    s->pixels[(size_t)py * s->stride + px] = g_cur[6 + v];
+                    s->pixels[(size_t)py * s->stride + px] = colormap(g_cur)[v];
             }
         }
         if (gh > 0 && vis_w > 0)
@@ -326,7 +350,7 @@ int gfx_font_draw_char(GfxSurface *s, uint8_t ch, int x, int y, const GfxRect *c
         gfx_line(s, ul_x0, ul_x1, ul_y, ul_y, g_ul_color);
         g_ul_pending = false;
     }
-    return (int8_t)g[2] + vis_w;
+    return g.x_off + vis_w;
 }
 
 /* 0x4cf9f0 on (str, len). */
@@ -356,13 +380,13 @@ static int draw_text(GfxSurface *s, int x, int y, const GfxRect *clip, GfxRect *
     }
     if (al + aw < x || at + ah < y)
         return 0;
-    const uint8_t *sp = glyph(' ');
-    int space_w = sp ? sp[0] : 0;
+    FontGlyph sp;
+    int space_w = glyph(' ', &sp) ? sp.width : 0;
     int total = 0;
     if (flags & GFX_TEXT_CENTER)
         x = (cw >> 1) + cl + 1;
     int start = x;
-    g_ul_color = g_cur[7];
+    g_ul_color = colormap(g_cur)[1];
 
     const uint8_t *p = (const uint8_t *)str, *end = p + len;
     while (p < end && *p) {
@@ -399,8 +423,8 @@ static int draw_text(GfxSurface *s, int x, int y, const GfxRect *clip, GfxRect *
                     cx += 9;
                 }
             } else if (*q != '&') {
-                const uint8_t *g = glyph(*q);
-                int adv = g ? (int8_t)g[2] + g[0] : 0;
+                FontGlyph g;
+                int adv = glyph(*q, &g) ? g.x_off + g.width : 0;
                 cx += adv;
                 total += adv;
                 if (flags & GFX_TEXT_CENTER) {
@@ -448,7 +472,7 @@ static int draw_text(GfxSurface *s, int x, int y, const GfxRect *clip, GfxRect *
         }
         if (p < end && *p == ' ')
             p++;
-        y += g_cur[0x16] + 1;
+        y += line_height(g_cur) + 1;
         /* The original loops forever when a line makes no progress (text
          * starting at or past the clip edge). */
         if (p == line_start)
