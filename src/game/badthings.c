@@ -91,7 +91,7 @@ static int freeze_cell(int x, int y)
     unsigned set = bt_set(x, y);
     if (set == 0) {
         SimCell *s = bt_sim(x, y);
-        x = (uint8_t)s->b[10], y = (uint8_t)s->b[11];
+        x = (uint8_t)s->part.origin_x, y = (uint8_t)s->part.origin_y;
         set = bt_set(i8(x), i8(y));
     }
     if (set == 1) {
@@ -200,8 +200,8 @@ bool badthings_recover(void)
                 /* the scan position itself moves to the origin (sic) */
                 if (set == 0) {
                     SimCell *c = bt_sim(x, y);
-                    x = (int8_t)c->b[10];
-                    y = (int8_t)c->b[11];
+                    x = (int8_t)c->part.origin_x;
+                    y = (int8_t)c->part.origin_y;
                     set = bt_set(x, y);
                 }
                 uint32_t c = bt_cell(x, y);
@@ -616,7 +616,7 @@ void badthings_bankruptcy(void)
 
 /* 0x4440b3: burns the size x size area at (x, y) (roads only if entry > 3)
  * and, for entry > 3, stamps a set-2 tile `entry` (scorched ground) there;
- * for entry <= 3 the burnt cells are left burning (sim +1 0xf5..0xfe). */
+ * for entry <= 3 the burnt cells are left burning (water.fire 0xf5..0xfe). */
 static void burn_area(int x, int y, int entry, int size, unsigned snd)
 {
     x = i8(x), y = i8(y);
@@ -631,7 +631,7 @@ static void burn_area(int x, int y, int entry, int size, unsigned snd)
             if (hit) {
                 structure_destroy(lx, ly, snd, 3);
                 if (entry < 4)
-                    sim_cell(lx, ly)->b[1] = (uint8_t)rand_range(0xf5, 0xfe);
+                    sim_cell(lx, ly)->water.fire = (uint8_t)rand_range(0xf5, 0xfe);
             }
         }
     if (any && entry > 3 && x >= 0 && size - 1 < y && x <= 100 - size && y < 100) {
@@ -687,7 +687,7 @@ void badthings_doom_step(void)
             if (bt_in_map(px, py)) {
                 if (cell_origin_tileset(px, py) != 2 || cell_origin_index(px, py) > 3) {
                     structure_destroy(px, py, 4, 3);
-                    sim_cell(px, py)->b[1] = (uint8_t)rand_range(0xf5, 0xfe);
+                    sim_cell(px, py)->water.fire = (uint8_t)rand_range(0xf5, 0xfe);
                 }
             }
             py = i8(py - vy);
@@ -784,7 +784,7 @@ void badthings_doom_step(void)
     bt_select_plane(saved);
 }
 
-/* 0x443c9e: burning cells (set 2, sim +1 > 0xf4) burn down one step and
+/* 0x443c9e: burning cells (set 2, water.fire > 0xf4) burn down one step and
  * may set a neighbouring structure on fire; at most 20 per realm */
 void badthings_fire_step(void)
 {
@@ -795,7 +795,7 @@ void badthings_fire_step(void)
         for (int8_t x = 0; x < 100; x++)
             for (int8_t y = 0; y < 100; y++) {
                 uint8_t b;
-                if (cell_tileset(x, y) == 2 && (b = sim_cell(x, y)->b[1]) > 0xf4 && rand_range(0, 0x14) == 0) {
+                if (cell_tileset(x, y) == 2 && (b = sim_cell(x, y)->water.fire) > 0xf4 && rand_range(0, 0x14) == 0) {
                     uint8_t nb = (uint8_t)(b - 1);
                     bool spread = false;
                     for (int8_t nx = i8(x - 1); nx <= x + 1; nx++) {
@@ -808,7 +808,7 @@ void badthings_fire_step(void)
                             int8_t ox = nx, oy = ny;
                             if (s == 0) {
                                 SimCell *c = bt_sim(nx, ny);
-                                ox = (int8_t)c->b[10], oy = (int8_t)c->b[11];
+                                ox = (int8_t)c->part.origin_x, oy = (int8_t)c->part.origin_y;
                                 s = bt_set(ox, oy);
                             }
                             unsigned e = bt_index(ox, oy);
@@ -819,13 +819,13 @@ void badthings_fire_step(void)
                                 budget--;
                                 for (int8_t lx = ox; lx < size + ox; lx++)
                                     for (int8_t ly = oy; oy - size < ly; ly--)
-                                        bt_sim(lx, ly)->b[1] = nb;
+                                        bt_sim(lx, ly)->water.fire = nb;
                                 nx = i8(x + 3);
                                 ny = i8(y + 3);
                             }
                         }
                     }
-                    sim_cell(x, y)->b[1] = spread ? nb : 0xf4;
+                    sim_cell(x, y)->water.fire = spread ? nb : 0xf4;
                 }
                 if (budget < 1)
                     x = 'n', y = 'n';

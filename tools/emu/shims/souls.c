@@ -131,9 +131,12 @@ static int place(unsigned set, unsigned entry, int n, int skip)
                 map_stamp_building(x, y, set, entry, n, true);
                 for (int cx = x; cx < x + n; cx++)
                     for (int cy = y; cy > y - n; cy--) {
+                        /* clear the fields, but keep the origin map_stamp_building
+                         * gave the parts (plain land has nothing else set) */
                         SimCell *c = sim_cell(cx, cy);
-                        memset(c->b, 0, 10);
-                        c->b[12] = c->b[13] = c->b[14] = c->b[15] = 0;
+                        uint8_t ox = c->part.origin_x, oy = c->part.origin_y;
+                        memset(c, 0, sizeof *c);
+                        c->part.origin_x = ox, c->part.origin_y = oy;
                     }
                 return x | y << 8;
             }
@@ -151,9 +154,9 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
             if (p < 0)
                 break;
             SimCell *c = sim_cell(p & 0xff, p >> 8);
-            c->b[0xd] = (uint8_t)(i & 1 ? 100 : 40); /* percent taken */
-            sim_cell_set_u32(c, 5, 30000u * (uint32_t)(i + 1));
-            sim_cell_set_u32(c, 9, 20000u);
+            c->omnibolge.accept = (uint8_t)(i & 1 ? 100 : 40);
+            c->omnibolge.released = 30000u * (uint32_t)(i + 1);
+            c->omnibolge.to_heaven = 20000u;
             made++;
         }
         uint32_t cap = 0;
@@ -163,9 +166,9 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
             if (p < 0)
                 break;
             SimCell *c = sim_cell(p & 0xff, p >> 8);
-            sim_cell_set_u32(c, 1, 700u + 300u * (uint32_t)i); /* held this year */
-            sim_cell_set_u32(c, 9, 0);                         /* far from bursting (0x42c09b is WP2's) */
-            c->b[0xd] = c->b[0xe] = 0xff;                      /* no road remembered */
+            c->limbo.souls = 700u + 300u * (uint32_t)i;
+            c->limbo.served = 0; /* far from bursting (0x42c09b is WP2's) */
+            c->limbo.road_x = c->limbo.road_y = -1;
             cap += g_tables.set30[i % 3].capacity;
             sip++;
             made++;
@@ -186,7 +189,7 @@ SHIM_API int shim_souls_synthetic(int n5, int n30, int trackers)
         for (int i = 0; i < GS_MAP_CELLS && t < trackers && t < 10; i++) {
             if (g_world.cells[i] >> 27 != 12)
                 continue;
-            unsigned g = sim_cell_u32(&g_world.sim[i], 1) >> 16;
+            unsigned g = g_world.sim[i].road.group;
             if (g == 0 || g >= GS_SOUL_GROUPS || g_state.soul_groups[g].count == 0)
                 continue;
             uint16_t m = g_state.soul_groups[g].mask;

@@ -229,20 +229,20 @@ static void test_accessors(void)
     CHECK(cell_object_slot(12, 17) == 5, "object slot");
     /* sim cells */
     sim_set_zone_kind(3, 4, 6);
-    sim_cell(3, 4)->b[1] |= 0x50;
+    sim_cell(3, 4)->zone.kind_happiness |= 0x50;
     sim_set_zone_kind(3, 4, 2);
-    CHECK(sim_zone_kind(3, 4) == 2 && sim_cell(3, 4)->b[1] == 0x52, "zone kind nibble");
-    sim_cell_set_u32(sim_cell(3, 4), 2, 1000);
-    sim_cell_set_u32(sim_cell(3, 4), 6, 234);
+    CHECK(sim_zone_kind(3, 4) == 2 && sim_cell(3, 4)->zone.kind_happiness == 0x52, "zone kind nibble");
+    sim_cell(3, 4)->zone.perm = 1000;
+    sim_cell(3, 4)->zone.temp = 234;
     CHECK(sim_perm(3, 4) == 1000 && sim_temp(3, 4) == 234 && sim_pop(3, 4) == 1234, "perm/temp");
-    CHECK(g_state.plane[3].sim[4 * 100 + 3].b[2] == (1000 & 0xff), "sim row-major");
+    CHECK(g_state.plane[3].sim[4 * 100 + 3].zone.perm == 1000, "sim row-major");
     /* soul groups */
     soul_group_set(50, 60, 77);
-    CHECK(soul_group_get(50, 60) == 0 && sim_cell_u32(sim_cell(50, 60), 1) >> 16 == 0, "free group cleared");
+    CHECK(soul_group_get(50, 60) == 0 && sim_cell(50, 60)->road.group == 0, "free group cleared");
     g_state.soul_groups[77].count = 12;
     soul_group_set(50, 60, 77);
-    sim_cell(50, 60)->b[1] = 0xab; /* the low half is untouched */
-    CHECK(soul_group_get(50, 60) == 77 && sim_cell(50, 60)->b[1] == 0xab, "soul group");
+    sim_cell(50, 60)->road.mark = 0xab; /* the mark is untouched */
+    CHECK(soul_group_get(50, 60) == 77 && sim_cell(50, 60)->road.mark == 0xab, "soul group");
     CHECK(soul_group_get(200, 60) == 0 && soul_group_get(-1, 0) == 0, "out of map");
     /* plane switch */
     world_select_plane(GS_PLANE_MIDDLE);
@@ -287,9 +287,9 @@ static void check_save(const char *path)
                     /* the sim cell's +0xa/+0xb repeat the origin; one set-18
                      * structure each in ASCEN001 Heaven and ASCEN002 Hell has
                      * them 0, so set 18 is left out */
-                    if (oset != 0 && oset != 18 && (sc->b[10] != ox || sc->b[11] != oy)) {
+                    if (oset != 0 && oset != 18 && (sc->part.origin_x != ox || sc->part.origin_y != oy)) {
                         CHECK(0, "plane %d (%d,%d): sim origin %d,%d != cell origin %d,%d (set %u)", pl, x, y,
-                              sc->b[10], sc->b[11], ox, oy, oset);
+                              sc->part.origin_x, sc->part.origin_y, ox, oy, oset);
                     }
                     if (oset != 0)
                         parts++;

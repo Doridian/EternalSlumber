@@ -86,7 +86,7 @@ static unsigned origin_set(int x, int y)
     unsigned s = cell_tileset((uint8_t)x, (uint8_t)y);
     if (s == 0) {
         SimCell *c = sim_cell((uint8_t)x, (uint8_t)y);
-        s = cell_tileset(c->b[10], c->b[11]);
+        s = cell_tileset(c->part.origin_x, c->part.origin_y);
     }
     return s;
 }
@@ -98,8 +98,8 @@ static void origin_xy(int x, int y, int *ox, int *oy)
     *oy = (uint8_t)y;
     if (cell_tileset((uint8_t)x, (uint8_t)y) == 0) {
         SimCell *c = sim_cell((uint8_t)x, (uint8_t)y);
-        *ox = c->b[10];
-        *oy = c->b[11];
+        *ox = c->part.origin_x;
+        *oy = c->part.origin_y;
     }
 }
 
@@ -411,7 +411,7 @@ void soultrack_age(void)
         }
         const SimCell *s =
             &g_state.plane[t->unk_10 == GS_PLANE_HELL ? GS_PLANE_HELL : GS_PLANE_HEAVEN].sim[y * GS_MAP_W + x];
-        uint32_t step = s->b[0x11] < t->unk_13 ? s->b[0x11] : t->unk_13;
+        uint32_t step = s->zone.exit_rate < t->unk_13 ? s->zone.exit_rate : t->unk_13;
         t->unk_13 -= step;
         if (t->unk_13 != 0 && leave_cat == -1)
             continue;
@@ -539,7 +539,7 @@ int soultrack_years_left(const Rec26 *t)
 {
     const SimCell *s = &g_state.plane[t->unk_10 == GS_PLANE_HELL ? GS_PLANE_HELL : GS_PLANE_HEAVEN]
                             .sim[(t->unk_00[5] * GS_MAP_W + t->unk_00[4]) % GS_MAP_CELLS];
-    uint8_t steps = s->b[0x11];
+    uint8_t steps = s->zone.exit_rate;
     uint16_t n;
     if (t->unk_0c != 0)
         return -1;

@@ -165,21 +165,18 @@ static void s_cstr(Ser *s, char *str, size_t cap)
     str[n] = 0;
 }
 
-/* SimCell bytes at an offset, as u8/u16/u32 (the record keeps them LE). */
-static void s_cell8(Ser *s, SimCell *c, int off)
-{
-    s_u8(s, &c->b[off]);
-}
-static void s_cell16(Ser *s, SimCell *c, int off)
-{
-    s_bytes(s, &c->b[off], 2);
-}
-static void s_cell32(Ser *s, SimCell *c, int off)
-{
-    s_bytes(s, &c->b[off], 4);
-}
+/* The packed SimCell's members can't be passed by address: these take
+ * the member's value and give back the one read (or the same, writing). */
+static uint8_t s_u8v(Ser *s, uint8_t v) { return s_u8(s, &v), v; }
+static int8_t s_i8v(Ser *s, int8_t v) { return s_i8(s, &v), v; }
+static uint16_t s_u16v(Ser *s, uint16_t v) { return s_u16(s, &v), v; }
+static uint32_t s_u32v(Ser *s, uint32_t v) { return s_u32(s, &v), v; }
+#define S_U8(s, lval) ((lval) = s_u8v((s), (lval)))
+#define S_I8(s, lval) ((lval) = s_i8v((s), (lval)))
+#define S_U16(s, lval) ((lval) = s_u16v((s), (lval)))
+#define S_U32(s, lval) ((lval) = s_u32v((s), (lval)))
 
-/* The fields of a simulation cell after the kind byte, by the cell's tile
+/* The fields of a simulation cell after the flags byte, by the cell's tile
  * set (switch in 0x48a83a / 0x481ba4). Cells covered by a big building
  * other than its origin have set 0. Sets 10, 11 and 20..28 have none. */
 static void sim_cell_fields(Ser *s, SimCell *c, unsigned set)
@@ -187,59 +184,83 @@ static void sim_cell_fields(Ser *s, SimCell *c, unsigned set)
     int v = s->ver;
     switch (set) {
     case 0:
-        s_cell8(s, c, 1), s_cell32(s, c, 2), s_cell32(s, c, 6), s_cell8(s, c, 10), s_cell8(s, c, 11);
+        S_U8(s, c->part.kind_happiness), S_U32(s, c->part.perm), S_U32(s, c->part.temp);
+        S_U8(s, c->part.origin_x), S_U8(s, c->part.origin_y);
         break;
-    case 1: case 4: case 16:
-        s_cell8(s, c, 1);
+    case 1:
+        S_U8(s, c->land.unk_01);
+        break;
+    case 4:
+        S_U8(s, c->special.unk_01);
+        break;
+    case 16:
+        S_U8(s, c->anchor.rails);
         break;
     case 2:
-        s_cell8(s, c, 1), s_cell8(s, c, 2);
+        S_U8(s, c->water.fire), S_U8(s, c->water.unk_02);
         break;
     case 3:
-        s_cell32(s, c, 1), s_cell32(s, c, 5), s_cell8(s, c, 9);
+        S_U32(s, c->secret.unk_01), S_U32(s, c->secret.unk_05), S_U8(s, c->secret.unk_09);
         break;
-    case 5: case 12:
-        s_cell32(s, c, 1), s_cell32(s, c, 5), s_cell32(s, c, 9), s_cell8(s, c, 13);
-        if (v > (set == 5 ? 7104 : 7019))
-            s_cell16(s, c, 14);
+    case 5:
+        S_U32(s, c->omnibolge.kept), S_U32(s, c->omnibolge.released), S_U32(s, c->omnibolge.to_heaven);
+        S_U8(s, c->omnibolge.accept);
+        if (v > 7104)
+            S_U16(s, c->omnibolge.last_group);
+        break;
+    case 12:
+        S_U16(s, c->road.mark), S_U16(s, c->road.group), S_U32(s, c->road.traffic_total);
+        S_U32(s, c->road.traffic), S_U8(s, c->road.ornament);
+        if (v > 7019)
+            S_U16(s, c->road.wants);
         break;
     case 6:
-        s_cell32(s, c, 1), s_cell8(s, c, 5), s_bytes(s, &c->b[6], 9), s_cell8(s, c, 15);
+        S_U32(s, c->guide.unk_01), S_U8(s, c->guide.unk_05);
+        for (int i = 0; i < 9; i++)
+            S_U8(s, c->guide.unk_06[i]);
+        S_U8(s, c->guide.unk_0f);
         break;
     case 7:
-        s_cell32(s, c, 1), s_cell8(s, c, 5);
+        S_U32(s, c->topia.workers), S_U8(s, c->topia.unk_05);
         break;
-    case 8: case 13:
-        s_cell32(s, c, 1), s_cell32(s, c, 5), s_cell32(s, c, 9), s_cell8(s, c, 13), s_cell8(s, c, 14);
+    case 8:
+        S_U32(s, c->training.trainees), S_U32(s, c->training.trained_last), S_U32(s, c->training.trained_total);
+        S_U8(s, c->training.accept), S_U8(s, c->training.unk_0e);
+        break;
+    case 13:
+        S_U32(s, c->gate.souls), S_U32(s, c->gate.souls_last), S_U16(s, c->gate.mark), S_U16(s, c->gate.unk_0b);
+        S_U8(s, c->gate.unk_0d), S_U8(s, c->gate.unk_0e);
         break;
     case 9:
-        s_cell32(s, c, 1), s_cell32(s, c, 5), s_cell32(s, c, 9);
-        s_cell8(s, c, 13), s_cell8(s, c, 14), s_cell8(s, c, 15);
+        S_U32(s, c->port.souls), S_U32(s, c->port.souls_last), S_U16(s, c->port.mark), S_U16(s, c->port.group);
+        S_U8(s, c->port.unk_0d), S_U8(s, c->port.unk_0e), S_U8(s, c->port.river);
         break;
     case 14: case 15:
-        s_cell8(s, c, 1), s_cell32(s, c, 2), s_cell32(s, c, 6), s_cell32(s, c, 10);
-        s_cell8(s, c, 14), s_cell8(s, c, 15), s_cell8(s, c, 16), s_cell8(s, c, 17);
+        S_U8(s, c->zone.kind_happiness), S_U32(s, c->zone.perm), S_U32(s, c->zone.temp);
+        S_U32(s, c->zone.soul_years);
+        S_U8(s, c->zone.lock), S_U8(s, c->zone.temp_focus), S_U8(s, c->zone.perm_focus), S_U8(s, c->zone.exit_rate);
         break;
     case 17:
-        s_cell32(s, c, 1), s_cell32(s, c, 5), s_cell8(s, c, 9), s_cell8(s, c, 10);
+        S_U32(s, c->station.souls), S_U32(s, c->station.souls_last), S_U8(s, c->station.rail);
+        S_U8(s, c->station.spec);
         break;
     case 18:
-        s_cell32(s, c, 1);
+        S_U32(s, c->portal.unk_01);
         break;
     case 19:
         /* older saves leave +1..+6 zero */
         if (v > 7089)
-            s_cell32(s, c, 1), s_cell8(s, c, 5), s_cell8(s, c, 6);
+            S_U32(s, c->bank.loan), S_I8(s, c->bank.years_left), S_I8(s, c->bank.rate);
         break;
     case 29:
         if (v > 7089)
-            s_cell32(s, c, 1), s_cell32(s, c, 5);
+            S_U32(s, c->siphon.charge), S_U32(s, c->siphon.network_charge);
         break;
     case 30:
         if (v > 7089)
-            s_cell32(s, c, 1), s_cell32(s, c, 5), s_cell32(s, c, 9);
+            S_U32(s, c->limbo.souls), S_U32(s, c->limbo.souls_last), S_U32(s, c->limbo.served);
         if (v > 7209)
-            s_cell8(s, c, 13), s_cell8(s, c, 14);
+            S_I8(s, c->limbo.road_x), S_I8(s, c->limbo.road_y);
         break;
     default:
         break;
@@ -335,7 +356,7 @@ static void s_plane(Ser *s, MapPlaneState *pl, int plane)
             s_u8(s, &pl->objmap[i]);
             if (plane != GS_PLANE_MIDDLE) {
                 SimCell *sc = &pl->sim[i];
-                s_u8(s, &sc->b[0]);
+                S_U8(s, sc->flags);
                 /* the set of the cell as stored in memory */
                 sim_cell_fields(s, sc, pl->cells[i] >> 27);
             }

@@ -199,8 +199,8 @@ static NetInfo check_network(const char *when)
                 if (cell_tileset(x, y) != 17)
                     continue;
                 ni.stations++;
-                uint8_t bits = sim_cell(x, y)->b[9];
-                if (bits & 0x30) {
+                uint8_t bits = sim_cell(x, y)->station.rail;
+                if (bits & (SIM_RAIL_PORTAL | SIM_RAIL_STATION)) {
                     ni.reached++;
                 } else {
                     CHECK(cell_get(x, y) & 2, "%s: unreached station at plane %d (%d, %d) not tinted", when, pl, x,
@@ -321,12 +321,12 @@ static uint64_t check_station_souls(const char *when)
                 if (cell_tileset(x, y) != 17)
                     continue;
                 SimCell *s = sim_cell(x, y);
-                uint32_t n = sim_cell_u32(s, 5);
-                unsigned idx = s->b[10];
+                uint32_t n = s->station.souls_last;
+                unsigned idx = s->station.spec;
                 uint32_t cap = idx < 6 ? g_tables.set17[idx].capacity : 0;
                 CHECK(n <= cap, "%s: station plane %d (%d, %d) took %" PRIu32 " SOULs, capacity %" PRIu32, when, pl,
                       x, y, n, cap);
-                if (s->b[9] == 0)
+                if (s->station.rail == 0)
                     CHECK(n == 0, "%s: station plane %d (%d, %d) has no rail but took %" PRIu32 " SOULs", when, pl, x,
                           y, n);
                 total += n;

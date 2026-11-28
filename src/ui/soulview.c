@@ -271,8 +271,8 @@ bool soulview_track_cell(int x, int y)
     int ox = x, oy = y;
     if (set == 0) { /* 0x466575 / 0x46666d: through the sim cell */
         const SimCell *s = sim_cell(x, y);
-        ox = s->b[10];
-        oy = s->b[11];
+        ox = s->part.origin_x;
+        oy = s->part.origin_y;
         set = ox < GS_MAP_W && oy < GS_MAP_H ? cell_tileset(ox, oy) : 0;
     }
     if (ox >= GS_MAP_W || oy >= GS_MAP_H)

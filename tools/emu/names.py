@@ -179,7 +179,7 @@ class Names:
                 i, b = divmod(addr - gaddr, esz)
                 y, x = divmod(i, 100)
                 if kind == 'sim':
-                    return addr, 1, 'plane[%d].sim[x=%d,y=%d].b[%d]' % (plane, x, y, b)
+                    return addr, 1, 'plane[%d].sim[x=%d,y=%d]+0x%x' % (plane, x, y, b)  # record offset
                 return gaddr + i * esz, esz, 'plane[%d].%s[x=%d,y=%d]' % (plane, kind, x, y)
         k = bisect.bisect_right(self._span_addrs, addr) - 1
         # spans can nest (records inside a claimed array): take the smallest containing one

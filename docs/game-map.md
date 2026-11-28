@@ -167,7 +167,7 @@ the savegame agent is naming these. What's known:
 |---|---|---|---|
 | `map_cells_hell/middle/heaven` 0x593270 / 0x5bb270 / 0x6265b0 | 100x100 u32 each | cell grids (map.md) | yes (column-major) |
 | `map_objmap_*` | 100x100 u8 each | object map | yes |
-| `sim_cells_hell` 0x5fa670, `sim_cells_heaven` 0x5c6680 | 100x100 x 18 B | sim cells; a union keyed by the cell's tile set. Known: +0xa/+0xb = origin x/y for building parts (set 0), +1 u32 with the soul-group index in its high 16 bits (`0x45852f`/`0x458490`), +1/+5 current/previous counts for set-30 and port cells, +0xe bit 7 a flag | yes (by set) |
+| `sim_cells_hell` 0x5fa670, `sim_cells_heaven` 0x5c6680 | 100x100 x 18 B | sim cells; a union keyed by the cell's tile set, one struct per set in `SimCell` (state.h). Byte 0 is flags of the flood fills (0x10 supplied by a siphon network, 0x20 fill mark); set 0 parts: +0xa/+0xb origin x/y; zones (14/15): +1 kind / happiness nibbles, +2/+6 perm/temp SOULs, +0xa SOUL-years, +0xe lock bit 7, +0xf/+0x10 funding focus, +0x11 departure rate; roads: +1 group mark, +3 soul group (`0x45852f`/`0x458490`), +5/+9 traffic; ports, gates, stations, Limbo: +1/+5 current/previous counts | yes (by set) |
 | `realm_heaven` 0x5b2f70, `realm_hell` 0x630520 | ~0x8130 B each | per-realm statistics; `realm_current` 0x630428 points at one (set by `map_view_select_plane`). Layout below | yes ("~32 KB block" per plane) |
 | `realm_tile_info` 0x5bb0a4 | ptr | per-realm tile-type table: `tile_info_heaven` 0x5c5c20 / `tile_info_hell` 0x5f7480, 0x84 x 0x14 B (`RealmTileInfo` in world.h: cost, base cost, zone kind, weight), built by 0x452581 | no |
 | 0x65ed74/78/7c/80 | u32 | per-realm constants set by plane select (3/0x15, 0/3, 0/0x21, 0x24/0x2c) | no |
@@ -324,7 +324,7 @@ the original address in a comment to the *owner's* header, never its own copy.
 - Ranges: 0x42a6c3-0x42b88a (utilities, cell accessors), the sim side of
   `map_view_select_plane` 0x42b102, sim-cell accessors 0x43085d, 0x43089b,
   0x431b40, 0x431bd6, 0x441a12-0x441aa4, soul-group get/set 0x458490/0x45852f.
-- Files: `src/game/world.h/.c` (grids, `SimCell` with set-keyed accessors,
+- Files: `src/game/world.h/.c` (grids, `SimCell` accessors,
   `Realm` struct, `world_select_plane`), `src/game/util.h/.c` (`rand_range`
   with the MSVC LCG, bignum, `mul_div_*`, number formatting).
 - The persistent state already has a home: `src/game/state.h` (the
@@ -711,8 +711,9 @@ the recompute pass 0x4506b6 (WP2).
 
 ## Open questions
 
-- The sim-cell payload union per tile set (see `sim_payload()` in
-  `tests/map_render.c` for sizes); WP0 should pin down the field meanings.
+- The `unk_` fields of the sim-cell union (`SimCell` in state.h): sets 1, 3,
+  4, 6 and 18, a few bytes of ports and gates, and the meaning of the river
+  byte (+1) other than its fire countdown.
 - Where the per-tile-type tables 0x57e034 / 0x630204 come from (game data or
   `game_init_defaults`).
 - Exact meaning of sets 5, 17, 19

@@ -534,16 +534,16 @@ static void graph_budget(void)
     text(0x1d, 0x6b, "Lost SOULs:");
     text(0x5e, 0x6b, fmt_amount(a, sizeof a, s->unk_1a9, 10000000, 1));
     out += i32(s->unk_1a9);
-    /* loan payments of the banks: sim cell +1 (loan) / +5 (years) */
+    /* loan payments of the banks */
     int32_t pay = 0;
     for (uint16_t i = 0; i < s->unk_118[17] && i < 20; i++) {
         int x = (int8_t)s->unk_040[i][0], y = (int8_t)s->unk_040[i][1];
         if (x < 0 || x >= GS_MAP_W || y < 0 || y >= GS_MAP_H || !g_world.sim)
             continue;
-        const SimCell *c = &g_world.sim[y * GS_MAP_W + x];
-        uint32_t years = (uint32_t)(int32_t)(int8_t)c->b[5];
+        const SimCellBank *c = &g_world.sim[y * GS_MAP_W + x].bank;
+        uint32_t years = (uint32_t)(int32_t)c->years_left;
         if (years != 0)
-            pay += (int32_t)(sim_cell_u32(c, 1) / years);
+            pay += (int32_t)(c->loan / years);
     }
     text(0x1d, 0x75, "Loan:");
     text(0x22, 0x7f, "Payments:");
@@ -586,9 +586,9 @@ static void graph_budget(void)
         int x = (int8_t)s->unk_040[i][0], y = (int8_t)s->unk_040[i][1];
         if (x < 0 || x >= GS_MAP_W || y < 0 || y >= GS_MAP_H || !g_world.sim)
             continue;
-        const SimCell *c = &g_world.sim[y * GS_MAP_W + x];
-        if ((int8_t)c->b[5] > 0 && g_state.unk_630430 != 0)
-            risk += (uint32_t)((int8_t)c->b[6] + 10) * (sim_cell_u32(c, 1) / 10) * 0x100 / g_state.unk_630430;
+        const SimCellBank *c = &g_world.sim[y * GS_MAP_W + x].bank;
+        if (c->years_left > 0 && g_state.unk_630430 != 0)
+            risk += (uint32_t)(c->rate + 10) * (c->loan / 10) * 0x100 / g_state.unk_630430;
     }
     pay = 0;
     if (g_state.unk_5bb108 != 0)

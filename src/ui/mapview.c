@@ -91,8 +91,8 @@ static void origin_xy(int *x, int *y)
 {
     if (cell_raw(*x, *y) >> 27 == 0) {
         const SimCell *s = sim_raw(*x, *y);
-        *x = s->b[10];
-        *y = s->b[11];
+        *x = s->part.origin_x;
+        *y = s->part.origin_y;
     }
 }
 
@@ -239,7 +239,7 @@ static void layer_temp_perm(void)
             int ox = x, oy = y;
             origin_xy(&ox, &oy);
             const SimCell *s = sim_raw(ox, oy);
-            uint32_t a = sim_cell_u32(s, 1), t = sim_cell_u32(s, 5) + sim_cell_u32(s, 9);
+            uint32_t a = s->omnibolge.kept, t = s->omnibolge.released + s->omnibolge.to_heaven;
             if (t == 0) {
                 if (a == 0)
                     continue;
@@ -286,7 +286,7 @@ static void layer_efficiency(void)
             break;
         case 14:
         case 15: /* 0x43077b */
-            c = col_efficiency[mul_div_clamp(sim_raw(x, y)->b[1] >> 4, 0xe, 7)];
+            c = col_efficiency[mul_div_clamp(SIM_HAPPINESS(sim_raw(x, y)->zone.kind_happiness), 0xe, 7)];
             break;
         default:
             c = 0x23;
@@ -342,18 +342,18 @@ static void layer_capacity(void)
             c = idx < 0x12 ? 0x41 : 0x79;
             break;
         case 5:
-            pop = sim_cell_u32(s, 5) + sim_cell_u32(s, 9) + sim_cell_u32(s, 1);
+            pop = s->omnibolge.released + s->omnibolge.to_heaven + s->omnibolge.kept;
             cap = CAP(set5, idx);
             c = col_capacity[mul_div_clamp(pop, cap, 7)];
             break;
         case 7:
-            c = col_capacity[mul_div_clamp(sim_cell_u32(s, 1), CAP(set7, idx), 7)];
+            c = col_capacity[mul_div_clamp(s->topia.workers, CAP(set7, idx), 7)];
             break;
         case 8:
-            c = col_capacity[mul_div_clamp(sim_cell_u32(s, 5), CAP(set8, idx), 7)];
+            c = col_capacity[mul_div_clamp(s->training.trained_last, CAP(set8, idx), 7)];
             break;
         case 9:
-            c = col_capacity[mul_div_clamp(sim_cell_u32(s, 5), CAP(set9, idx), 7)];
+            c = col_capacity[mul_div_clamp(s->port.souls_last, CAP(set9, idx), 7)];
             break;
         case 10:
         case 11:
@@ -363,10 +363,10 @@ static void layer_capacity(void)
             c = 0x23;
             break;
         case 13:
-            c = col_capacity[mul_div_clamp(sim_cell_u32(s, 5), CAP(set13, idx >> 1), 7)];
+            c = col_capacity[mul_div_clamp(s->gate.souls_last, CAP(set13, idx >> 1), 7)];
             break;
         case 17:
-            c = col_capacity[mul_div_clamp(sim_cell_u32(s, 5), CAP(set17, s->b[10]), 7)];
+            c = col_capacity[mul_div_clamp(s->station.souls_last, CAP(set17, s->station.spec), 7)];
             break;
         default:
             /* zones and everything else: building population against the
@@ -442,7 +442,7 @@ static void layer_traffic(void)
         if (set == 2)
             c = water_colour(x, y);
         else if (set == 12)
-            c = col_traffic[log_bucket(sim_cell_u32(sim_raw(x, y), 9), 8)];
+            c = col_traffic[log_bucket(sim_raw(x, y)->road.traffic, 8)];
         else
             c = 0x23;
         plot(x, y, c);
@@ -503,7 +503,7 @@ static void layer_rocks(void)
     {
         unsigned set = origin_set(x, y);
         uint8_t c;
-        bool power = (sim_raw(x, y)->b[0] & 0x10) != 0; /* 0x43094c */
+        bool power = (sim_raw(x, y)->flags & SIM_SUPPLIED) != 0; /* 0x43094c */
         switch (set) {
         case 1:
             continue;

@@ -440,7 +440,7 @@ static void touchdown_counts(int plane)
                 if (n > 0xfe)
                     n = 0xff;
                 sel(plane);
-                sim_cell(x, y)->b[1] = (uint8_t)n;
+                sim_cell(x, y)->anchor.rails = (uint8_t)n;
             }
     sel(saved);
 }
@@ -540,7 +540,8 @@ static bool flood_around(int x, int y, unsigned *net, unsigned bits)
 }
 
 /* 0x432f28: tints the stations of realm `plane` that no rail reaches
- * (sim +9 bits 0x10/0x20 clear), untints those reached that have a road.
+ * (SIM_RAIL_PORTAL / SIM_RAIL_STATION clear), untints those reached that
+ * have a road.
  * Leaves `plane` selected. */
 static void station_tint(int plane)
 {
@@ -549,7 +550,7 @@ static void station_tint(int plane)
         for (int y = 0; y < 100; y++) {
             if (mc_set(x, y) != 0x11)
                 continue;
-            if ((sim_cell(x, y)->b[9] & 0x30) == 0) {
+            if ((sim_cell(x, y)->station.rail & (SIM_RAIL_PORTAL | SIM_RAIL_STATION)) == 0) {
                 if (!(mc(x, y) & 2)) {
                     mc_or(x, y, 2);
                     redraw(x, y, 3);
@@ -576,7 +577,7 @@ void karma_rebuild(void)
         for (int x = 0; x < 100; x++)
             for (int y = 0; y < 100; y++)
                 if (mc_set(x, y) == 0x11)
-                    sim_cell(x, y)->b[9] = 0;
+                    sim_cell(x, y)->station.rail = 0;
     }
     sel(GS_PLANE_MIDDLE);
     for (int x = 0; x < 100; x++)
@@ -595,7 +596,7 @@ void karma_rebuild(void)
                 if (mc_set(x, y) != 0x11)
                     sel(GS_PLANE_HEAVEN);
                 SimCell *s = sc(x, y);
-                bool reached = s && (s->b[9] & 0x31);
+                bool reached = s && (s->station.rail & SIM_RAIL_ANY);
                 sel(GS_PLANE_MIDDLE);
                 if (reached && flood_around(x, y, &net, 0x20))
                     restart = true;
@@ -948,7 +949,7 @@ void karma_trains_tick(void)
         if (mc(sx, sy) & 1) /* map_cell_test_shade */
             return;
         SimCell *s = sc(sx, sy);
-        bits = s ? (int8_t)s->b[9] : 0;
+        bits = s ? (int8_t)s->station.rail : 0;
         if (bits == 0)
             return;
         sel(GS_PLANE_MIDDLE);

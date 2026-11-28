@@ -5,7 +5,8 @@
  *
  * In the original these are scattered globals (the address of each is noted
  * per field) and packed records; here they are grouped by the save block they
- * come from, with plain portable types. Field names follow what is known;
+ * come from, with plain portable types (only the simulation cells keep the
+ * original's packed layout, see SimCell). Field names follow what is known;
  * `unk_XXXX` keeps the original address (for globals) or the record offset
  * (inside records) so the field can be traced back.
  *
@@ -67,33 +68,258 @@ typedef struct SaveHeader {
 
 /* ---- Map planes --------------------------------------------------------- */
 
-/* One cell of the simulation grid (18-byte packed record, 0x5fa670 Hell /
- * 0x5c6680 Heaven, `cells[y * 100 + x]`). Byte 0 is the zone/building kind;
- * the meaning of the rest depends on the tile set of the cell (map cell
- * bits 27-31) and is kept as raw little-endian bytes. Which bytes are saved
- * per set: savegame.c (sim_cell_fields). Helpers: sim_cell_u32 etc. */
-typedef struct SimCell {
-    uint8_t b[18];
+/* One cell of the simulation grid (0x5fa670 Hell / 0x5c6680 Heaven,
+ * `cells[y * 100 + x]`): an 18-byte packed record, a union keyed by the
+ * tile set of the map cell (bits 27-31), one struct per set below. The
+ * offsets are the record offsets. Which fields are saved per set:
+ * savegame.c (sim_cell_fields, docs/formats/alsv.md).
+ *
+ * Byte 0 is common to every set: SIM_* flags of the realm's flood fills.
+ * The parts of a building (set 0) keep the zone fields +0x01..+0x09 of
+ * SimCellZone, so code that walks a zone building's footprint reads kind,
+ * perm and temp of every cell through `zone`.
+ *
+ * The layout is the original's, packed (the emulator tests copy the grids
+ * raw between the port and ALIFE.EXE): pointers to a per-set struct are
+ * fine, pointers to its multi-byte fields are not (unaligned). */
+
+/* byte 0 (flags), every set */
+#define SIM_SUPPLIED 0x10  /* reached by a siphon network's supply (0x43094c sim_scan_mark) */
+#define SIM_FILL_MARK 0x20 /* visited by the current flood fill (0x430d57, 0x431288) */
+
+/* SimCellZone.kind_happiness / SimCellPart.kind_happiness */
+#define SIM_ZONE_KIND(v) ((unsigned)(v) & 0x0fu) /* 0x43085d: zone kind 0..6, 7 = not decided (specials) */
+#define SIM_HAPPINESS(v) ((unsigned)(v) >> 4)    /* 0x43077b: 0..15 */
+/* SimCellZone.lock */
+#define SIM_ZONE_LOCKED 0x80 /* 0x441aa4: the Microview's LOCKED (no growth or decay) */
+/* SimCellTraining.accept */
+#define SIM_TRAINING_INACTIVE 0x80 /* low 7 bits: the percent of applicants taken */
+/* SimCellStation.rail (karma_station_mark) */
+#define SIM_RAIL_LINKED 0x01  /* a rail flood touched it */
+#define SIM_RAIL_PORTAL 0x10  /* reached from a Karma portal (set 18) */
+#define SIM_RAIL_STATION 0x20 /* reached from a station already linked */
+#define SIM_RAIL_ANY (SIM_RAIL_LINKED | SIM_RAIL_PORTAL | SIM_RAIL_STATION)
+/* SimCellRoad.ornament */
+#define SIM_ROAD_ORNAMENT 0x01 /* an ornament was placed (build tool 6) */
+
+#pragma pack(push, 1)
+
+/* set 0: a cell of a big building other than its origin */
+typedef struct SimCellPart {
+    uint8_t flags;
+    uint8_t kind_happiness; /* +0x01: as SimCellZone (parts of zone buildings) */
+    uint32_t perm;          /* +0x02: as SimCellZone */
+    uint32_t temp;          /* +0x06: as SimCellZone */
+    uint8_t origin_x;       /* +0x0a: the building's origin cell */
+    uint8_t origin_y;       /* +0x0b */
+} SimCellPart;
+
+/* set 0, the part right above a port's origin (y - 1) */
+typedef struct SimCellPortPart {
+    uint8_t flags;
+    uint8_t kind_happiness; /* +0x01 */
+    /* +0x02: which cells of the port's footprint were water (bit k for
+     * the k-th cell, x outer, y down from the origin); demolishing the port
+     * puts the river back there (0x42c09b) */
+    uint32_t water_mask;
+} SimCellPortPart;
+
+/* set 1: undeveloped land */
+typedef struct SimCellLand {
+    uint8_t flags;
+    uint8_t unk_01;
+} SimCellLand;
+
+/* set 2: rivers (entries 0..3: burnt ground) */
+typedef struct SimCellWater {
+    uint8_t flags;
+    /* +0x01: 0xf5..0xfe burning, one step down per 0x443c9e until 0xf4
+     * (burnt out); 0 for new water. Other values in the saves are of
+     * unknown meaning. */
+    uint8_t fire;
+    uint8_t unk_02;
+} SimCellWater;
+
+/* set 3: secret buildings */
+typedef struct SimCellSecret {
+    uint8_t flags;
+    uint32_t unk_01;
+    uint32_t unk_05;
+    uint8_t unk_09;
+} SimCellSecret;
+
+/* set 4: special buildings */
+typedef struct SimCellSpecial {
+    uint8_t flags;
+    uint8_t unk_01;
+} SimCellSpecial;
+
+/* set 5: Omnibolges (Hell) / Love Domes (Heaven). The SOULs taken go into
+ * the realm's souls pool and one of three counters by their belief j
+ * (0x45bac5). */
+typedef struct SimCellOmnibolge {
+    uint8_t flags;
+    uint32_t kept;       /* +0x01: beliefs j & 7 < 5; never let out */
+    uint32_t released;   /* +0x05: the rest; 1/20 let out per zone scan (0x4606cf) */
+    uint32_t to_heaven;  /* +0x09: Hell only, j & 3 == 0; 1/20 per scan go on to Heaven */
+    uint8_t accept;      /* +0x0d: percent of each passing category taken */
+    uint16_t last_group; /* +0x0e: group that came by last (takes once per group) */
+} SimCellOmnibolge;
+
+/* set 6: guides (walkers on roads); set to fixed values when built */
+typedef struct SimCellGuide {
+    uint8_t flags;
+    uint32_t unk_01; /* 0x1234567 */
+    uint8_t unk_05;  /* 0xff */
+    uint8_t unk_06[9]; /* 0xff */
+    uint8_t unk_0f;
+} SimCellGuide;
+
+/* set 7: Topias (the workers' homes) */
+typedef struct SimCellTopia {
+    uint8_t flags;
+    uint32_t workers; /* +0x01: Demons / Angels living here (share of the year's trained) */
+    uint8_t unk_05;
+} SimCellTopia;
+
+/* set 8: training centres */
+typedef struct SimCellTraining {
+    uint8_t flags;
+    uint32_t trainees;      /* +0x01: SOULs that joined this year */
+    uint32_t trained_last;  /* +0x05: last year's trainees */
+    uint32_t trained_total; /* +0x09 */
+    uint8_t accept;         /* +0x0d: percent of applicants, | SIM_TRAINING_INACTIVE */
+    uint8_t unk_0e;
+} SimCellTraining;
+
+/* set 9: ports */
+typedef struct SimCellPort {
+    uint8_t flags;
+    uint32_t souls;      /* +0x01: SOULs that arrived this year */
+    uint32_t souls_last; /* +0x05: last year's */
+    uint16_t mark;       /* +0x09: group that last marked it (0x45af7e) */
+    uint16_t group;      /* +0x0b: group that reached it (0x45af1b) */
+    uint8_t unk_0d;      /* 3 when built */
+    uint8_t unk_0e;      /* 1 when built and per SOUL flow pass */
+    uint8_t river;       /* +0x0f: the +0x01 of the river it was built over */
+} SimCellPort;
+
+/* set 12: roads */
+typedef struct SimCellRoad {
+    uint8_t flags;
+    uint16_t mark;          /* +0x01: group that walked it last in this pass (0x45860a) */
+    uint16_t group;         /* +0x03: SOUL group standing here (0x458490 soul_group_get) */
+    uint32_t traffic_total; /* +0x05: SOULs that ever passed */
+    uint32_t traffic;       /* +0x09: SOULs that passed in this SOUL flow pass */
+    uint8_t ornament;       /* +0x0d: SIM_ROAD_ORNAMENT */
+    uint16_t wants;         /* +0x0e: categories the buildings around can take (0x45c038) */
+} SimCellRoad;
+
+/* set 13: gates (the realm's ports list) */
+typedef struct SimCellGate {
+    uint8_t flags;
+    uint32_t souls;      /* +0x01: SOULs through it this year */
+    uint32_t souls_last; /* +0x05: last year's (0x446829) */
+    uint16_t mark;       /* +0x09: group that walked it last (0x45866a) */
+    uint16_t unk_0b;
+    uint8_t unk_0d;
+    uint8_t unk_0e;
+} SimCellGate;
+
+/* sets 14/15: zone buildings and special structures (Hell / Heaven) */
+typedef struct SimCellZone {
+    uint8_t flags;
+    uint8_t kind_happiness; /* +0x01: SIM_ZONE_KIND | SIM_HAPPINESS << 4 */
+    /* +0x02 permanent, +0x06 temporary SOULs; their sum over all set 0/14/15
+     * cells is the realm population (PlaneStats.population) */
+    uint32_t perm, temp;
+    uint32_t soul_years; /* +0x0a: the residents' SOUL-years (0x459fa3) */
+    uint8_t lock;        /* +0x0e: SIM_ZONE_LOCKED; the low 7 bits are always set */
+    uint8_t temp_focus;  /* +0x0f: funding focus on temporary SOULs, 0..255 */
+    uint8_t perm_focus;  /* +0x10: the rest (-temp_focus) */
+    uint8_t exit_rate;   /* +0x11: residents' departure rate (0x45f382) */
+} SimCellZone;
+
+/* set 16: Karma track anchors */
+typedef struct SimCellAnchor {
+    uint8_t flags;
+    uint8_t rails; /* +0x01: rail pieces it holds up (<= 255) */
+} SimCellAnchor;
+
+/* set 17: Karma stations */
+typedef struct SimCellStation {
+    uint8_t flags;
+    uint32_t souls;      /* +0x01: SOULs that boarded in this SOUL flow pass */
+    uint32_t souls_last; /* +0x05: the last pass's */
+    uint8_t rail;        /* +0x09: SIM_RAIL_* (0 = not functioning) */
+    uint8_t spec;        /* +0x0a: BuildingSpec index (g_tables.set17) */
+} SimCellStation;
+
+/* set 18: Karma portals */
+typedef struct SimCellPortal {
+    uint8_t flags;
+    uint32_t unk_01;
+} SimCellPortal;
+
+/* set 19: banks */
+typedef struct SimCellBank {
+    uint8_t flags;
+    uint32_t loan;      /* +0x01: amount owed (0 = no loan) */
+    int8_t years_left;  /* +0x05: instalments left; < 0 in Hell: defaulted */
+    int8_t rate;        /* +0x06: interest per mille */
+} SimCellBank;
+
+/* set 29: Ad Infinitum siphons */
+typedef struct SimCellSiphon {
+    uint8_t flags;
+    uint32_t charge;         /* +0x01: the rocks' yield around it (0x430d57) */
+    uint32_t network_charge; /* +0x05: the network's total, on the cell its fill started from */
+} SimCellSiphon;
+
+/* set 30: Limbo structures, filled from the siphon pool (0x42dd50) */
+typedef struct SimCellLimbo {
+    uint8_t flags;
+    uint32_t souls;      /* +0x01: SOULs held, put back on a road (0x460b16) */
+    uint32_t souls_last; /* +0x05: last fill */
+    uint32_t served;     /* +0x09: SOULs ever served; it bursts over capacity * 42 */
+    int8_t road_x;       /* +0x0d: the road it releases to, -1 = none yet */
+    int8_t road_y;       /* +0x0e */
+} SimCellLimbo;
+
+typedef union SimCell {
+    SimCellZone zone;         /* sets 14/15, and set-0 parts' +0x01..+0x09 */
+    uint8_t flags;            /* +0x00: every set */
+    SimCellPart part;         /* set 0 */
+    SimCellPortPart port_part; /* set 0, above a port's origin */
+    SimCellLand land;         /* set 1 */
+    SimCellWater water;       /* set 2 */
+    SimCellSecret secret;     /* set 3 */
+    SimCellSpecial special;   /* set 4 */
+    SimCellOmnibolge omnibolge; /* set 5 */
+    SimCellGuide guide;       /* set 6 */
+    SimCellTopia topia;       /* set 7 */
+    SimCellTraining training; /* set 8 */
+    SimCellPort port;         /* set 9 */
+    SimCellRoad road;         /* set 12 */
+    SimCellGate gate;         /* set 13 */
+    SimCellAnchor anchor;     /* set 16 */
+    SimCellStation station;   /* set 17 */
+    SimCellPortal portal;     /* set 18 */
+    SimCellBank bank;         /* set 19 */
+    SimCellSiphon siphon;     /* set 29 */
+    SimCellLimbo limbo;       /* set 30 */
 } SimCell;
 
-static inline uint32_t sim_cell_u32(const SimCell *c, int off)
-{
-    return (uint32_t)c->b[off] | (uint32_t)c->b[off + 1] << 8 | (uint32_t)c->b[off + 2] << 16 |
-           (uint32_t)c->b[off + 3] << 24;
-}
-static inline uint16_t sim_cell_u16(const SimCell *c, int off)
-{
-    return (uint16_t)(c->b[off] | c->b[off + 1] << 8);
-}
-static inline void sim_cell_set_u32(SimCell *c, int off, uint32_t v)
-{
-    c->b[off] = (uint8_t)v, c->b[off + 1] = (uint8_t)(v >> 8);
-    c->b[off + 2] = (uint8_t)(v >> 16), c->b[off + 3] = (uint8_t)(v >> 24);
-}
-static inline void sim_cell_set_u16(SimCell *c, int off, uint16_t v)
-{
-    c->b[off] = (uint8_t)v, c->b[off + 1] = (uint8_t)(v >> 8);
-}
+#pragma pack(pop)
+
+_Static_assert(sizeof(SimCell) == 18, "SimCell is the original's 18-byte record");
+_Static_assert(offsetof(SimCellZone, soul_years) == 0x0a && offsetof(SimCellZone, exit_rate) == 0x11,
+               "SimCellZone layout");
+_Static_assert(offsetof(SimCellPart, origin_x) == 0x0a, "SimCellPart layout");
+_Static_assert(offsetof(SimCellRoad, wants) == 0x0e, "SimCellRoad layout");
+_Static_assert(offsetof(SimCellPort, river) == 0x0f, "SimCellPort layout");
+_Static_assert(offsetof(SimCellGuide, unk_0f) == 0x0f, "SimCellGuide layout");
+_Static_assert(offsetof(SimCellLimbo, road_y) == 0x0e, "SimCellLimbo layout");
 
 /* Per-realm statistics record, 0x812b bytes packed in the original
  * (Hell 0x630520, Heaven 0x5b2f70; the current one is *0x630428, see
