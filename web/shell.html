@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- The page of the WebAssembly build (emcc shell file). The canvas fills
-     the browser window and follows its size; web/pre.js has the glue. -->
+     the browser window and follows its size; web/shell.ts (Module's canvas and status panel) and
+     web/pre.ts have the glue, compiled by tsc and passed to emcc as --pre-js. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -57,28 +58,6 @@
   <p id="ended-text">EternalSlumber has ended.</p>
   <button onclick="location.reload()">Play again</button>
 </div></div>
-<script>
-  var Module = {
-    canvas: document.getElementById('canvas'),
-    setStatus: function (text) {
-      var el = document.getElementById('status');
-      if (text) document.getElementById('status-text').textContent = text;
-      el.hidden = !text;
-      document.getElementById('status-bar').hidden = true;
-    },
-    // share is 0..1 of the step shown by setStatus
-    setProgress: function (share) {
-      var bar = document.getElementById('status-bar');
-      var pct = Math.round(share * 100);
-      document.getElementById('status-fill').style.width = pct + '%';
-      bar.setAttribute('aria-valuenow', pct);
-      bar.hidden = false;
-    },
-  };
-  window.addEventListener('error', function (e) {
-    Module.setStatus('Error: ' + e.message);
-  });
-</script>
 {{{ SCRIPT }}}
 </body>
 </html>

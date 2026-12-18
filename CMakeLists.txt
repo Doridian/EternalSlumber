@@ -101,8 +101,11 @@ if(EMSCRIPTEN)
     find_program(ETERNALSLUMBER_TSC tsc HINTS "${CMAKE_CURRENT_SOURCE_DIR}/node_modules/.bin" REQUIRED
         DOC "The TypeScript compiler (npm ci)")
     set(ETERNALSLUMBER_WEB_JS_DIR "${CMAKE_CURRENT_BINARY_DIR}/web-js")
-    # the --pre-js order: the readers first, pre.js (which uses them) last
+    # the --pre-js order: shell.js (Module's canvas and status panel, which
+    # web/shell.html used to set inline) first, then the readers, pre.js
+    # (which uses them) last
     set(ETERNALSLUMBER_WEB_GLUE
+        "${ETERNALSLUMBER_WEB_JS_DIR}/shell.js"
         "${ETERNALSLUMBER_WEB_JS_DIR}/iso9660.js"
         "${ETERNALSLUMBER_WEB_JS_DIR}/zip.js"
         "${ETERNALSLUMBER_WEB_JS_DIR}/audio.js"
@@ -112,6 +115,7 @@ if(EMSCRIPTEN)
             --outDir "${ETERNALSLUMBER_WEB_JS_DIR}"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/tsconfig.json"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/emscripten.d.ts"
+            "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.ts"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/iso9660.ts"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/zip.ts"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/audio.ts"

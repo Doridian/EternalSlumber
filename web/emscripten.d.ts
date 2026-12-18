@@ -4,6 +4,7 @@
 // the runtime itself is in the generated eternalslumber.js.
 
 interface EmscriptenModule {
+  canvas: HTMLCanvasElement;
   arguments: string[];
   preRun: (() => void)[];
   expectedDataFileDownloads?: number;

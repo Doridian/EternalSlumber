@@ -1,7 +1,7 @@
 # The WebAssembly build
 
 Port: the `EMSCRIPTEN` block of `CMakeLists.txt`, `web/shell.html` (the page),
-`web/pre.ts` (the TypeScript glue, compiled by tsc), the `__EMSCRIPTEN__` parts of
+`web/shell.ts` (its status panel) and `web/pre.ts` (the TypeScript glue, compiled by tsc), the `__EMSCRIPTEN__` parts of
 `src/platform/platform_sdl.c`. SDL3 comes from Emscripten's port.
 
 ```sh
@@ -36,7 +36,7 @@ The page must come from a web server (not `file://`). The output is
   Redump `.bin`). The steps that take a while (reading a zip's deflated
   entries, copying the files, storing them, and reading them back at each
   start) show a progress bar in the status panel (`progress` in `pre.ts`,
-  `setProgress` in `shell.html`).
+  `setProgress` in `shell.ts`).
 - **Zips**: `zip.ts` reads the central directory and stored or deflated
   entries (deflate through `DecompressionStream`, so Firefox 113+, Safari
   16.4+). Zip64 isn't handled.
