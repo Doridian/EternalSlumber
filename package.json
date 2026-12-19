@@ -3,7 +3,8 @@
   "private": true,
   "description": "Build tools for the TypeScript glue of the WebAssembly build (web/*.ts, docs/web.md)",
   "scripts": {
-    "build:web": "tsc -p web"
+    "build:web": "tsc -p web && tsc -p web/tsconfig.shell.json",
+    "typecheck": "tsc -p web --noEmit && tsc -p web/tsconfig.shell.json --noEmit"
   },
   "devDependencies": {
     "typescript": "^7.0.2"

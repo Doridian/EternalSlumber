@@ -1,0 +1,17 @@
+{
+  // The page's script (shell.ts), inlined into shell.html by the build
+  // (inline_shell.cmake): a classic script of its own, before the runtime's.
+  // No comments in the output: emcc minifies the page and may join its lines.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "esnext",
+    "types": [],
+    "strict": true,
+    "noEmitOnError": true,
+    "removeComments": true,
+    "rootDir": ".",
+    "outDir": "../build/web-js"
+  },
+  "files": ["shell.ts"]
+}

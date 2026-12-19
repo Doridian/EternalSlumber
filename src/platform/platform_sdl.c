@@ -7,6 +7,19 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+
+/* The page's side (web/lib.ts, an emcc --js-library; docs/web.md). */
+/* the pixels, w*h RGBA, as the page's favicon */
+extern void web_set_favicon(const uint8_t *rgba, int w, int h);
+/* hands the file at path to the browser as a download named name: 1 if done */
+extern int web_download(const char *path, const char *name);
+/* the AudioWorklet output of web/audio.ts: open gives 1 if set up; queue
+ * copies frame_count interleaved stereo frames; queued is what it still has */
+extern int web_audio_open(int rate);
+extern void web_audio_close(void);
+extern void web_audio_clear(void);
+extern void web_audio_queue(const int16_t *frames, int frame_count);
+extern int web_audio_queued(void);
 #endif
 
 static SDL_Window *g_window;
@@ -116,32 +129,6 @@ void plat_video_set_title(const char *title)
     if (g_window)
         SDL_SetWindowTitle(g_window, title ? title : "");
 }
-
-#ifdef __EMSCRIPTEN__
-/* The pixels drawn on a canvas, as a PNG data URL in the page's
- * <link rel="icon">. */
-EM_JS(void, web_set_favicon, (const uint8_t *rgba, int w, int h), {
-    try {
-        var c = document.createElement('canvas');
-        c.width = w;
-        c.height = h;
-        var ctx = c.getContext('2d');
-        var img = ctx.createImageData(w, h);
-        img.data.set(HEAPU8.subarray(rgba, rgba + w * h * 4));
-        ctx.putImageData(img, 0, 0);
-        var link = document.querySelector('link[rel~="icon"]');
-        if (!link) {
-            link = document.createElement('link');
-            link.rel = 'icon';
-            document.head.appendChild(link);
-        }
-        link.type = 'image/png';
-        link.href = c.toDataURL('image/png');
-    } catch (e) {
-        console.warn('EternalSlumber: favicon failed', e);
-    }
-});
-#endif
 
 void plat_window_set_icon(const uint8_t *rgba, int w, int h)
 {
@@ -878,7 +865,7 @@ void plat_delay_ms(uint32_t ms)
 bool plat_audio_open(int rate)
 {
 #ifdef __EMSCRIPTEN__
-    return EM_ASM_INT({ return afAudioOpen($0); }, rate);
+    return web_audio_open(rate) != 0;
 #else
     SDL_AudioSpec spec = {SDL_AUDIO_S16, 2, rate};
     g_audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
@@ -894,7 +881,7 @@ bool plat_audio_open(int rate)
 void plat_audio_close(void)
 {
 #ifdef __EMSCRIPTEN__
-    EM_ASM({ afAudioClose(); });
+    web_audio_close();
 #else
     if (g_audio)
         SDL_DestroyAudioStream(g_audio);
@@ -906,7 +893,7 @@ void plat_audio_pause(bool paused)
 {
 #ifdef __EMSCRIPTEN__
     if (paused)
-        EM_ASM({ afAudioClear(); });
+        web_audio_clear();
 #else
     if (!g_audio)
         return;
@@ -922,7 +909,7 @@ void plat_audio_pause(bool paused)
 void plat_audio_queue(const int16_t *frames, int frame_count)
 {
 #ifdef __EMSCRIPTEN__
-    EM_ASM({ afAudioQueue($0, $1); }, frames, frame_count);
+    web_audio_queue(frames, frame_count);
 #else
     if (g_audio)
         SDL_PutAudioStreamData(g_audio, frames, frame_count * 4);
@@ -932,7 +919,7 @@ void plat_audio_queue(const int16_t *frames, int frame_count)
 int plat_audio_queued_frames(void)
 {
 #ifdef __EMSCRIPTEN__
-    return EM_ASM_INT({ return afAudioQueued(); });
+    return web_audio_queued();
 #else
     return g_audio ? SDL_GetAudioStreamQueued(g_audio) / 4 : 0;
 #endif
@@ -1137,28 +1124,6 @@ void plat_release_dropped_file(const char *path)
     (void)path; /* the user's own file */
 #endif
 }
-
-#ifdef __EMSCRIPTEN__
-/* An <a download> with the file's bytes as a Blob. */
-EM_JS(int, web_download, (const char *path, const char *name), {
-    try {
-        var data = FS.readFile(UTF8ToString(path));
-        var url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = UTF8ToString(name);
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-        return 1;
-    } catch (e) {
-        console.warn('EternalSlumber: download failed', e);
-        return 0;
-    }
-});
-#endif
 
 bool plat_can_download(void)
 {
