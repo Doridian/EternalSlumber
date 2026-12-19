@@ -96,41 +96,63 @@ if(EMSCRIPTEN)
     set(ETERNALSLUMBER_WASM_FILES "" CACHE STRING
         "Files of ETERNALSLUMBER_WASM_DATA to package (default: ALIFE.INI, the bundles it names, ALIFE.EXE, ASCEN*.ASC)")
     # The page's glue is TypeScript (web/*.ts, docs/web.md): tsc compiles it
-    # into the build folder, and the JavaScript goes to emcc as --pre-js.
-    # Install the compiler once with `npm ci` in the repository root.
-    find_program(ETERNALSLUMBER_TSC tsc HINTS "${CMAKE_CURRENT_SOURCE_DIR}/node_modules/.bin" REQUIRED
-        DOC "The TypeScript compiler (npm ci)")
+    # into the build folder. The page's script (web/shell.ts: Module's canvas
+    # and status panel, the error listener) is put into web/shell.html by
+    # web/inline_shell.cmake, so it runs before the runtime's script; the
+    # rest goes to emcc as --pre-js and --js-library (web/lib.ts: the C
+    # functions src/platform/platform_sdl.c calls on the web).
+    find_program(ETERNALSLUMBER_TSC tsc HINTS "${CMAKE_CURRENT_SOURCE_DIR}/node_modules/.bin"
+        DOC "The TypeScript compiler (npm ci in the repository root)")
+    if(NOT ETERNALSLUMBER_TSC)
+        message(FATAL_ERROR "The web build needs the TypeScript compiler: run `npm ci` in the repository root (${CMAKE_CURRENT_SOURCE_DIR})")
+    endif()
     set(ETERNALSLUMBER_WEB_JS_DIR "${CMAKE_CURRENT_BINARY_DIR}/web-js")
-    # the --pre-js order: shell.js (Module's canvas and status panel, which
-    # web/shell.html used to set inline) first, then the readers, pre.js
-    # (which uses them) last
+    # the --pre-js order: the readers, then pre.js (which uses them)
     set(ETERNALSLUMBER_WEB_GLUE
-        "${ETERNALSLUMBER_WEB_JS_DIR}/shell.js"
         "${ETERNALSLUMBER_WEB_JS_DIR}/iso9660.js"
         "${ETERNALSLUMBER_WEB_JS_DIR}/zip.js"
         "${ETERNALSLUMBER_WEB_JS_DIR}/audio.js"
         "${ETERNALSLUMBER_WEB_JS_DIR}/pre.js")
-    add_custom_command(OUTPUT ${ETERNALSLUMBER_WEB_GLUE}
+    set(ETERNALSLUMBER_WEB_LIB "${ETERNALSLUMBER_WEB_JS_DIR}/lib.js")
+    add_custom_command(OUTPUT ${ETERNALSLUMBER_WEB_GLUE} "${ETERNALSLUMBER_WEB_LIB}"
         COMMAND "${ETERNALSLUMBER_TSC}" -p "${CMAKE_CURRENT_SOURCE_DIR}/web/tsconfig.json"
             --outDir "${ETERNALSLUMBER_WEB_JS_DIR}"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/tsconfig.json"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/emscripten.d.ts"
-            "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.ts"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/iso9660.ts"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/zip.ts"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/audio.ts"
             "${CMAKE_CURRENT_SOURCE_DIR}/web/pre.ts"
+            "${CMAKE_CURRENT_SOURCE_DIR}/web/lib.ts"
         COMMENT "Compiling the web glue (TypeScript)"
         VERBATIM)
-    add_custom_target(eternalslumber_web_glue DEPENDS ${ETERNALSLUMBER_WEB_GLUE})
+    add_custom_command(OUTPUT "${ETERNALSLUMBER_WEB_JS_DIR}/shell.js"
+        COMMAND "${ETERNALSLUMBER_TSC}" -p "${CMAKE_CURRENT_SOURCE_DIR}/web/tsconfig.shell.json"
+            --outDir "${ETERNALSLUMBER_WEB_JS_DIR}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/tsconfig.shell.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.ts"
+        COMMENT "Compiling the page's script (TypeScript)"
+        VERBATIM)
+    set(ETERNALSLUMBER_WEB_SHELL "${CMAKE_CURRENT_BINARY_DIR}/shell.html")
+    add_custom_command(OUTPUT "${ETERNALSLUMBER_WEB_SHELL}"
+        COMMAND "${CMAKE_COMMAND}" "-DTEMPLATE=${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
+            "-DJS=${ETERNALSLUMBER_WEB_JS_DIR}/shell.js" "-DOUT=${ETERNALSLUMBER_WEB_SHELL}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/web/inline_shell.cmake"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html" "${ETERNALSLUMBER_WEB_JS_DIR}/shell.js"
+            "${CMAKE_CURRENT_SOURCE_DIR}/web/inline_shell.cmake"
+        COMMENT "Putting the page's script into the page"
+        VERBATIM)
+    add_custom_target(eternalslumber_web_glue
+        DEPENDS ${ETERNALSLUMBER_WEB_GLUE} "${ETERNALSLUMBER_WEB_LIB}" "${ETERNALSLUMBER_WEB_SHELL}")
     add_dependencies(eternalslumber eternalslumber_web_glue)
     set_target_properties(eternalslumber PROPERTIES SUFFIX ".html"
-        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html;${ETERNALSLUMBER_WEB_GLUE}")
+        LINK_DEPENDS "${ETERNALSLUMBER_WEB_SHELL};${ETERNALSLUMBER_WEB_GLUE};${ETERNALSLUMBER_WEB_LIB}")
     target_link_options(eternalslumber PRIVATE
         -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536
         -sSTACK_SIZE=8MB -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=64MB
         -sEXIT_RUNTIME -sFORCE_FILESYSTEM -lidbfs.js -sENVIRONMENT=web
-        "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html")
+        "--shell-file=${ETERNALSLUMBER_WEB_SHELL}"
+        "--js-library=${ETERNALSLUMBER_WEB_LIB}")
     foreach(glue IN LISTS ETERNALSLUMBER_WEB_GLUE)
         target_link_options(eternalslumber PRIVATE "--pre-js=${glue}")
     endforeach()

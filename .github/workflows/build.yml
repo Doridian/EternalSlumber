@@ -73,6 +73,12 @@ jobs:
       - name: Install the TypeScript compiler
         run: npm ci
 
+      - name: Type-check the web glue, no JavaScript in C
+        run: |
+          npm run typecheck
+          # page JavaScript goes into web/lib.ts (docs/web.md), not into C
+          if git grep -nE 'EM_(JS|ASM|ASYNC_JS)|emscripten_run_script' -- '*.c' '*.h'; then exit 1; fi
+
       - name: Configure
         run: emcmake cmake --preset wasm
 

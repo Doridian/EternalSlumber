@@ -1,13 +1,17 @@
 {
+  // The glue (the --pre-js files and the --js-library lib.ts): classic
+  // scripts, so no import or export. The page's own script, shell.ts, is
+  // tsconfig.shell.json's. CMakeLists.txt runs both.
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM"],
     "module": "esnext",
+    "types": [],
     "strict": true,
     "noEmitOnError": true,
     "useDefineForClassFields": false,
     "rootDir": ".",
     "outDir": "../build/web-js"
   },
-  "files": ["emscripten.d.ts", "shell.ts", "iso9660.ts", "zip.ts", "audio.ts", "pre.ts"]
+  "files": ["emscripten.d.ts", "iso9660.ts", "zip.ts", "audio.ts", "pre.ts", "lib.ts"]
 }

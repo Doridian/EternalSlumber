@@ -1,8 +1,25 @@
 # The WebAssembly build
 
 Port: the `EMSCRIPTEN` block of `CMakeLists.txt`, `web/shell.html` (the page),
-`web/shell.ts` (its status panel) and `web/pre.ts` (the TypeScript glue, compiled by tsc), the `__EMSCRIPTEN__` parts of
-`src/platform/platform_sdl.c`. SDL3 comes from Emscripten's port.
+`web/*.ts` (the TypeScript glue, compiled by tsc in the build), the
+`__EMSCRIPTEN__` parts of `src/platform/platform_sdl.c`. SDL3 comes from
+Emscripten's port.
+
+- `web/shell.ts`: the page's own script (Module's canvas, the status panel,
+  the error listener). `web/inline_shell.cmake` puts it into the page in place
+  of `<script src="shell.js">`, so it runs before the runtime's script and an
+  error loading or parsing that shows in the panel too. Its tsconfig
+  (`web/tsconfig.shell.json`) drops comments: emcc minifies the page and may
+  join its lines.
+- `web/iso9660.ts`, `web/zip.ts`, `web/audio.ts`, `web/pre.ts`: `--pre-js`.
+- `web/lib.ts`: an emcc `--js-library` (`addToLibrary`) with the C functions
+  `platform_sdl.c` calls on the web (`web_set_favicon`, `web_download`,
+  `web_audio_*`), declared `extern` there. The port has no JavaScript in C
+  (no `EM_JS`, `EM_ASM` or `emscripten_run_script`; CI checks): a new one
+  goes into `web/lib.ts` with its `__sig` and `__deps`, and what it uses of
+  the runtime into `web/emscripten.d.ts`.
+
+`npm run typecheck` checks all of it without building.
 
 ```sh
 npm ci                                  # the TypeScript compiler for web/*.ts (once)
@@ -66,7 +83,7 @@ is 8 MB (`-sSTACK_SIZE`, as on Linux), the ASYNCIFY save stack 64 KB.
 ## Audio
 
 iMUSE mixes on the game's tick and queues into `plat_audio_queue`. On the web
-that goes to `web/audio.ts` (`--pre-js`), not SDL's audio stream: an
+that goes to `web/audio.ts` (through `web/lib.ts`), not SDL's audio stream: an
 AudioWorklet plays it on the audio thread, in 22050 Hz stereo (the
 AudioContext runs at the mixer's rate). The mixer keeps at most two blocks
 queued (`plat_audio_queue_limit`, 2048 frames, about 93 ms); the queue is

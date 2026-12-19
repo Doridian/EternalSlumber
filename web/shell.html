@@ -1,8 +1,9 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- The page of the WebAssembly build (emcc shell file). The canvas fills
-     the browser window and follows its size; web/shell.ts (Module's canvas and status panel) and
-     web/pre.ts have the glue, compiled by tsc and passed to emcc as --pre-js. -->
+     the browser window and follows its size. The build puts web/shell.ts (Module's canvas and
+     status panel), compiled by tsc, in place of the shell.js script tag (web/inline_shell.cmake);
+     web/pre.ts and the rest of the glue go to emcc as --pre-js and --js-library. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -58,6 +59,7 @@
   <p id="ended-text">EternalSlumber has ended.</p>
   <button onclick="location.reload()">Play again</button>
 </div></div>
+<script src="shell.js"></script>
 {{{ SCRIPT }}}
 </body>
 </html>
