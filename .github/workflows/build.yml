@@ -163,6 +163,19 @@ jobs:
           name: eternalslumber-licenses
           path: eternalslumber-licenses.zip
 
+  # the .exe signed, on the release's tag only; the signed
+  # artifact replaces the unsigned one (needs an approval: the signing
+  # environment's)
+  sign:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    permissions:
+      contents: read
+      id-token: write
+    uses: Doridian/codesigning/.github/workflows/windows.yml@b5c05a2e4f79651b09f2e8f7228bfe3181fe6944
+    with:
+      artifact: eternalslumber-windows-x86_64
+
   appimage:
     strategy:
       fail-fast: false
@@ -277,7 +290,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [native, wasm, windows, appimage, macos-app]
+    needs: [native, wasm, windows, sign, appimage, macos-app]
     runs-on: ubuntu-latest
     permissions:
       contents: write
